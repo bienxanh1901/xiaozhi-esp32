@@ -45,9 +45,10 @@ bool DeviceStateMachine::IsValidTransition(DeviceState from, DeviceState to) con
             return to == kDeviceStateStarting;
 
         case kDeviceStateStarting:
-            // Can go to wifi configuring or activating
-            return to == kDeviceStateWifiConfiguring ||
-                   to == kDeviceStateActivating;
+            // Can go to wifi configuring or activating, or straight to idle
+            // when the network starts on demand (CONFIG_NETWORK_ON_DEMAND)
+            return to == kDeviceStateWifiConfiguring || to == kDeviceStateActivating ||
+                   to == kDeviceStateIdle;
 
         case kDeviceStateWifiConfiguring:
             // Can go to activating (after wifi connected) or audio testing

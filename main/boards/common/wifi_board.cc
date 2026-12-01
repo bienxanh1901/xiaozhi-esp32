@@ -49,7 +49,11 @@ std::string WifiBoard::GetBoardType() {
     return "wifi";
 }
 
-void WifiBoard::StartNetwork() {
+void WifiBoard::InitializeWifi() {
+    if (wifi_started_) {
+        return;
+    }
+    wifi_started_ = true;
     auto& wifi_manager = WifiManager::GetInstance();
 
     // Initialize WiFi manager
@@ -92,6 +96,15 @@ void WifiBoard::StartNetwork() {
                 break;
         }
     });
+}
+
+void WifiBoard::StartNetwork() {
+    // Once: with CONFIG_NETWORK_ON_DEMAND it may be asked for again, or come
+    // after WiFi configuration was entered by hand.
+    if (wifi_started_) {
+        return;
+    }
+    InitializeWifi();
 
     // Try to connect or enter config mode
     TryWifiConnect();
@@ -194,6 +207,8 @@ void WifiBoard::StartWifiConfigMode() {
 
 void WifiBoard::EnterWifiConfigMode() {
     ESP_LOGI(TAG, "EnterWifiConfigMode called");
+    // With CONFIG_NETWORK_ON_DEMAND the WiFi may not have been started yet.
+    InitializeWifi();
     GetDisplay()->ShowNotification(Lang::Strings::ENTERING_WIFI_CONFIG_MODE);
 
     auto& app = Application::GetInstance();

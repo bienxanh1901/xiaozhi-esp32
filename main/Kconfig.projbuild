@@ -1063,6 +1063,16 @@ config USE_AUDIO_DEBUGGER
     help
         Enable audio debugger, send audio data through UDP to the host machine
 
+config NETWORK_ON_DEMAND
+    bool "Start the network only when the chatbot is used"
+    default n
+    help
+        The device starts offline, ready for apps that need no network, and
+        connects (WiFi, OTA check, activation, server) the first time a
+        conversation is wanted: a wake word, the BOOT button, or a board UI
+        calling Application::RequestNetwork(). It stays connected afterwards.
+        The clock is set from the server, so it is unset until then.
+
 menu "WiFi Configuration Method"
     help
         WiFi Configuration Method Selection

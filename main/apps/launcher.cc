@@ -11,12 +11,16 @@
 #include "assets/lang_config.h"
 #include "board.h"
 #include "calculator_app.h"
+#include "clock_app.h"
 #include "display/display.h"
 #include "display/lvgl_display/lvgl_theme.h"
+#include "draw_app.h"
 #include "english_app.h"
 #include "games_app.h"
 #include "material_symbols.h"
 #include "music/local_player.h"
+#include "piano_app.h"
+#include "settings.h"
 #include "ui_helpers.h"
 
 #define TAG "Launcher"
@@ -31,6 +35,9 @@ constexpr uint32_t kMusicColor = 0x6A1B9A;
 constexpr uint32_t kGamesColor = 0x2E7D32;
 constexpr uint32_t kEnglishColor = 0xEF6C00;
 constexpr uint32_t kCalculatorColor = 0x00838F;
+constexpr uint32_t kClockColor = 0x5D4037;
+constexpr uint32_t kDrawColor = 0xC2185B;
+constexpr uint32_t kPianoColor = 0x283593;
 constexpr int kControlBar = 56;
 
 }  // namespace
@@ -57,6 +64,9 @@ Launcher::Launcher(Display* display, LocalMusicPlayer* player, std::string music
                                                 }
                                             });
     calculator_ = std::make_unique<CalculatorApp>([this]() { Show(App::kHome); });
+    clock_ = std::make_unique<ClockApp>([this]() { Show(App::kHome); });
+    draw_ = std::make_unique<DrawApp>([this]() { Show(App::kHome); });
+    piano_ = std::make_unique<PianoApp>([this]() { Show(App::kHome); });
     BuildHomeButton();
     SyncTextFont();
     lv_timer_create([](lv_timer_t* t) { static_cast<Launcher*>(lv_timer_get_user_data(t))->Tick(); },
@@ -126,11 +136,18 @@ void Launcher::BuildHomeScreen() {
         {MATERIAL_SYMBOLS_SPORTS_ESPORTS, "Games", kGamesColor, App::kGames},
         {MATERIAL_SYMBOLS_LANGUAGE, "English", kEnglishColor, App::kEnglish},
         {MATERIAL_SYMBOLS_CALCULATE, "Calculator", kCalculatorColor, App::kCalculator},
+        {MATERIAL_SYMBOLS_SCHEDULE, "Clock", kClockColor, App::kClock},
+        {MATERIAL_SYMBOLS_EDIT_SQUARE, "Draw", kDrawColor, App::kDraw},
+        {MATERIAL_SYMBOLS_MUSIC_NOTE, "Piano", kPianoColor, App::kPiano},
     };
-    // Rows of three under the volume button and the battery status.
+    // Up to three rows of three under the volume button and the battery status.
     constexpr int kTileCount = sizeof(tiles) / sizeof(tiles[0]);
     constexpr int kPerRow = 3;
-    const int gap = 8, top = 52, tile_h = 88;
+    constexpr int kRows = (kTileCount + kPerRow - 1) / kPerRow;
+    static_assert(kRows <= 3, "the home screen has room for three rows");
+    const int gap = 6, top = 50;
+    const int tile_h =
+        (lv_display_get_vertical_resolution(nullptr) - top - 4 - (kRows - 1) * gap) / kRows;
     const int tile_w =
         (lv_display_get_horizontal_resolution(nullptr) - 24 - (kPerRow - 1) * gap) / kPerRow;
     for (int i = 0; i < kTileCount; ++i) {
@@ -149,17 +166,39 @@ void Launcher::BuildHomeScreen() {
         lv_obj_set_style_text_font(icon, &font_material_symbols_30_4, 0);
         lv_obj_set_style_text_color(icon, lv_color_white(), 0);
         lv_label_set_text(icon, tiles[i].icon);
-        lv_obj_align(icon, LV_ALIGN_CENTER, 0, -14);
+        lv_obj_align(icon, LV_ALIGN_CENTER, 0, -tile_h / 7);
 
         lv_obj_t* name = lv_label_create(tile);
         lv_obj_set_style_text_color(name, lv_color_white(), 0);
         lv_label_set_text(name, tiles[i].name);
-        lv_obj_align(name, LV_ALIGN_CENTER, 0, 22);
+        lv_obj_align(name, LV_ALIGN_CENTER, 0, tile_h / 4);
 
         const App app = tiles[i].app;
         BindClick(tile, [this, app]() { Show(app); });
     }
     BuildVolumePanel();
+}
+
+void Launcher::SetSleepHandler(std::function<void()> on_sleep) {
+    on_sleep_ = std::move(on_sleep);
+    UpdateSleepButton();
+}
+
+void Launcher::SetCharging(bool charging) {
+    if (charging == charging_)
+        return;
+    charging_ = charging;
+    UpdateSleepButton();
+}
+
+void Launcher::UpdateSleepButton() {
+    if (sleep_button_ == nullptr)
+        return;
+    if (charging_ && on_sleep_) {
+        lv_obj_remove_flag(sleep_button_, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(sleep_button_, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 void Launcher::BuildVolumePanel() {
@@ -217,21 +256,46 @@ void Launcher::BuildVolumePanel() {
         PlayVolumeBeep();
     });
 
-    const int bw = 76, bh = 56;
-    lv_obj_t* down = MakeIconButton(card, MATERIAL_SYMBOLS_VOLUME_DOWN, bw, bh, [this]() {
+    // The buttons: a row that spreads them evenly. Sleep shows only while
+    // charging (UpdateSleepButton); hidden, it takes no room.
+    lv_obj_t* row = lv_obj_create(card);
+    PlainBox(row);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_size(row, lv_pct(100), 56);
+    lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -14);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+
+    const int bw = 62, bh = 56;
+    MakeIconButton(row, MATERIAL_SYMBOLS_VOLUME_DOWN, bw, bh, [this]() {
         ChangeVolume(-10);
         PlayVolumeBeep();
     });
-    lv_obj_align(down, LV_ALIGN_BOTTOM_LEFT, 14, -14);
-    lv_obj_t* up = MakeIconButton(card, MATERIAL_SYMBOLS_VOLUME_UP, bw, bh, [this]() {
+    MakeIconButton(row, MATERIAL_SYMBOLS_VOLUME_UP, bw, bh, [this]() {
         ChangeVolume(10);
         PlayVolumeBeep();
     });
-    lv_obj_align(up, LV_ALIGN_BOTTOM_MID, 0, -14);
-    lv_obj_t* done = MakeIconButton(card, MATERIAL_SYMBOLS_CHECK, bw, bh,
-                                    [this]() { ShowVolumePanel(false); });
+    sleep_button_ = MakeIconButton(row, MATERIAL_SYMBOLS_POWER_SETTINGS_NEW, bw, bh, [this]() {
+        ShowVolumePanel(false);
+        if (on_sleep_)
+            on_sleep_();
+    });
+    lv_obj_set_style_bg_color(sleep_button_, lv_color_hex(0x37474F), 0);
+    lv_obj_t* sleep_icon = lv_obj_get_child(sleep_button_, 0);
+    lv_obj_set_style_transform_scale(sleep_icon, 256 * 3 / 4, 0);
+    lv_obj_set_style_transform_pivot_x(sleep_icon, lv_pct(50), 0);
+    lv_obj_set_style_transform_pivot_y(sleep_icon, lv_pct(50), 0);
+    lv_obj_align(sleep_icon, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_t* sleep_label = lv_label_create(sleep_button_);
+    lv_obj_set_style_text_color(sleep_label, lv_color_white(), 0);
+    lv_label_set_text(sleep_label, "Ngủ");
+    lv_obj_align(sleep_label, LV_ALIGN_BOTTOM_MID, 0, -3);
+    UpdateSleepButton();
+    lv_obj_t* done =
+        MakeIconButton(row, MATERIAL_SYMBOLS_CHECK, bw, bh, [this]() { ShowVolumePanel(false); });
     lv_obj_set_style_bg_color(done, lv_color_hex(kAccent), 0);
-    lv_obj_align(done, LV_ALIGN_BOTTOM_RIGHT, -14, -14);
 
     UpdateVolumeUi();
 }
@@ -298,7 +362,7 @@ void Launcher::BuildMusicScreen() {
     lv_obj_align(empty_label_, LV_ALIGN_CENTER, 0, (kTopBar - kControlBar) / 2);
     lv_obj_add_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
 
-    // Controls: previous, play/pause, next, volume down, volume up.
+    // Controls: shuffle, previous, play/pause, next, volume down, volume up.
     lv_obj_t* controls = lv_obj_create(music_screen_);
     PlainBox(controls);
     lv_obj_set_size(controls, width, kControlBar);
@@ -308,7 +372,26 @@ void Launcher::BuildMusicScreen() {
     lv_obj_set_flex_align(controls, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
 
-    const int bw = 54, bh = 44;
+    const int bw = 48, bh = 44;
+    // Shuffle: the icon font has none, so LVGL's own symbol, scaled up. Lit
+    // in the accent color while on; remembered across restarts.
+    shuffle_button_ = MakeIconButton(controls, "", bw, bh, [this]() {
+        if (player_ == nullptr)
+            return;
+        const bool on = !player_->shuffle();
+        player_->SetShuffle(on);
+        Settings("music", true).SetBool("shuffle", on);
+    });
+    lv_obj_t* shuffle_icon = lv_obj_get_child(shuffle_button_, 0);
+    lv_obj_set_style_text_font(shuffle_icon, &lv_font_montserrat_14, 0);
+    lv_label_set_text(shuffle_icon, LV_SYMBOL_SHUFFLE);
+    lv_obj_set_style_transform_scale(shuffle_icon, 256 * 3 / 2, 0);
+    lv_obj_set_style_transform_pivot_x(shuffle_icon, lv_pct(50), 0);
+    lv_obj_set_style_transform_pivot_y(shuffle_icon, lv_pct(50), 0);
+    lv_obj_set_style_bg_color(shuffle_button_, lv_color_hex(kAccent), LV_STATE_CHECKED);
+    if (player_ != nullptr) {
+        player_->SetShuffle(Settings("music").GetBool("shuffle", false));
+    }
     MakeIconButton(controls, MATERIAL_SYMBOLS_SKIP_PREVIOUS, bw, bh, [this]() {
         if (player_) player_->Previous();
     });
@@ -340,12 +423,21 @@ void Launcher::BuildHomeButton() {
 void Launcher::Show(App app) {
     // The chatbot must not talk over the music or a game, and a wake word heard
     // mid-game would pull the player out of it. It also frees CPU for both.
-    const auto owns_speaker = [](App a) { return a == App::kMusic || a == App::kGames; };
+    const auto owns_speaker = [](App a) {
+        return a == App::kMusic || a == App::kGames || a == App::kPiano;
+    };
     if (current_ == App::kMusic && app != App::kMusic && player_) {
         player_->Stop();
     }
     if (current_ == App::kGames && app != App::kGames) {
         games_->OnHide();
+    }
+    if (current_ == App::kPiano && app != App::kPiano) {
+        piano_->OnHide();
+    }
+    // A running timer keeps going while the chatbot answers a wake word.
+    if (current_ == App::kClock && app != App::kClock && app != App::kChat) {
+        clock_->OnHide();
     }
     // A wake word mid-sum keeps the sum for coming back from the chatbot.
     if (current_ == App::kCalculator && app != App::kCalculator && app != App::kChat) {
@@ -362,6 +454,11 @@ void Launcher::Show(App app) {
         ShowFolders();
     }
 
+    // Opening the chatbot connects it, when the network starts on demand.
+    if (app == App::kChat) {
+        Application::GetInstance().RequestNetwork(false);
+    }
+
     current_ = app;
     lv_obj_t* screen = chat_screen_;
     if (app == App::kHome) {
@@ -374,6 +471,12 @@ void Launcher::Show(App app) {
     if (app == App::kEnglish) screen = english_->screen();
     if (app == App::kCalculator)
         screen = calculator_->screen();
+    if (app == App::kClock)
+        screen = clock_->screen();
+    if (app == App::kDraw)
+        screen = draw_->screen();
+    if (app == App::kPiano)
+        screen = piano_->screen();
     lv_screen_load(screen);
     if (app == App::kChat) {
         lv_obj_remove_flag(home_button_, LV_OBJ_FLAG_HIDDEN);
@@ -389,13 +492,16 @@ void Launcher::Show(App app) {
              : app == App::kGames      ? "games"
              : app == App::kEnglish    ? "english"
              : app == App::kCalculator ? "calculator"
+             : app == App::kClock      ? "clock"
+             : app == App::kDraw       ? "draw"
+             : app == App::kPiano      ? "piano"
                                        : "chat");
     if (on_app_changed_) on_app_changed_(app);
 }
 
 bool Launcher::HandleBootButton() {
-    if (current_ == App::kGames) {
-        return true;  // Nothing to do: the chatbot is paused, and a game plays on
+    if (current_ == App::kGames || current_ == App::kPiano) {
+        return true;  // Nothing to do: the chatbot is paused, and the app plays on
     }
     if (current_ != App::kMusic || player_ == nullptr) {
         return false;
@@ -530,6 +636,11 @@ void Launcher::RefreshPlayer() {
     int current = player_->CurrentIndex();
     lv_label_set_text(play_icon_, state == LocalMusicPlayer::State::kPlaying ? MATERIAL_SYMBOLS_PAUSE
                                                                              : MATERIAL_SYMBOLS_PLAY_ARROW);
+    if (player_->shuffle()) {
+        lv_obj_add_state(shuffle_button_, LV_STATE_CHECKED);
+    } else {
+        lv_obj_remove_state(shuffle_button_, LV_STATE_CHECKED);
+    }
     const bool active = current >= 0 && state != LocalMusicPlayer::State::kStopped;
     std::string title = active             ? player_->TrackName(current)
                         : showing_folders_ ? std::string("Music")
@@ -559,7 +670,8 @@ void Launcher::SyncTextFont() {
     auto font = theme != nullptr ? theme->text_font() : nullptr;
     if (font == nullptr || font == text_font_) return;
     for (lv_obj_t* screen : {welcome_screen_, home_screen_, music_screen_, games_->screen(),
-                             english_->screen(), calculator_->screen()}) {
+                             english_->screen(), calculator_->screen(), clock_->screen(),
+                             draw_->screen(), piano_->screen()}) {
         lv_obj_set_style_text_font(screen, font->font(), 0);
     }
     text_font_ = std::move(font);
@@ -577,9 +689,11 @@ bool Launcher::ChatNeeded() {
         activating_since_ms_ = now_ms;
     }
     bool waiting_for_code = activating_since_ms_ != 0 && now_ms - activating_since_ms_ > 5000;
-    // A conversation, server playback, WiFi setup or upgrade started: show it.
-    bool busy = state != kDeviceStateIdle && state != kDeviceStateUnknown &&
-                state != kDeviceStateStarting && state != kDeviceStateActivating;
+    // A conversation, server playback, WiFi setup or upgrade started, or a
+    // conversation waits for the network to come up: show it.
+    bool busy = (state != kDeviceStateIdle && state != kDeviceStateUnknown &&
+                 state != kDeviceStateStarting && state != kDeviceStateActivating) ||
+                Application::GetInstance().IsChatPending();
     // Only when it starts: a user who left the chatbot mid-conversation (the
     // home button) is not pulled straight back while it winds down.
     const bool needed = busy || waiting_for_code;
@@ -659,7 +773,8 @@ void Launcher::Tick() {
         // The chatbot can change the volume too ("nói to lên").
         UpdateVolumeUi();
     }
-    if (current_ == App::kHome || current_ == App::kEnglish || current_ == App::kCalculator) {
+    if (current_ == App::kHome || current_ == App::kEnglish || current_ == App::kCalculator ||
+        current_ == App::kClock || current_ == App::kDraw) {
         // A wake word or BOOT starts a conversation: show it.
         if (chat_started && !end_chat_pending_) {
             Show(App::kChat);

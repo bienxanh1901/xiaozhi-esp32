@@ -171,8 +171,23 @@ void Application::Initialize() {
         }
     });
 
+#if CONFIG_NETWORK_ON_DEMAND
+    // Offline until the chatbot is wanted (RequestNetwork). The assets are
+    // applied now so fonts and app files work offline; a pending assets
+    // download waits for the activation.
+    {
+        Settings settings("assets", false);
+        if (Assets::GetInstance().partition_valid() && settings.GetString("download_url").empty()) {
+            assets_version_checked_ = true;
+            Assets::GetInstance().Apply();
+            display->SetEmotion("robot_2");
+        }
+    }
+    SetDeviceState(kDeviceStateIdle);
+#else
     // Start network asynchronously
     board.StartNetwork();
+#endif
 
     // Update the status bar immediately to show the network state
     display->UpdateStatusBar(true);
@@ -299,7 +314,9 @@ void Application::HandleNetworkConnectedEvent() {
     ESP_LOGI(TAG, "Network connected");
     auto state = GetDeviceState();
 
-    if (state == kDeviceStateStarting || state == kDeviceStateWifiConfiguring) {
+    // On demand, the device waits in idle until the first connection.
+    const bool on_demand_first = network_requested_ && !protocol_ && state == kDeviceStateIdle;
+    if (state == kDeviceStateStarting || state == kDeviceStateWifiConfiguring || on_demand_first) {
         // Network is ready, start activation
         SetDeviceState(kDeviceStateActivating);
         if (activation_task_handle_ != nullptr) {
@@ -367,12 +384,47 @@ void Application::HandleActivationDoneEvent() {
     auto& board = Board::GetInstance();
     board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
 
-    if (!has_error) {
+    if (chat_pending_.exchange(false)) {
+        // Connected for a chat (on demand): start it; the listening cue
+        // replaces the ready sound.
+        if (!has_error)
+            ToggleChatState();
+    } else if (!has_error) {
         Schedule([this]() {
             // Play the success sound to indicate the device is ready
             audio_service_.PlaySound(Lang::Sounds::OGG_SUCCESS);
         });
     }
+}
+
+void Application::RequestNetwork(bool then_chat) {
+#if CONFIG_NETWORK_ON_DEMAND
+    Schedule([this, then_chat]() {
+        if (then_chat && !protocol_)
+            chat_pending_ = true;
+        if (network_requested_)
+            return;
+        network_requested_ = true;
+        ESP_LOGI(TAG, "Starting the network on demand");
+        auto display = Board::GetInstance().GetDisplay();
+        display->SetStatus(Lang::Strings::CONNECTING);
+        Board::GetInstance().StartNetwork();
+    });
+#else
+    (void)then_chat;
+#endif
+}
+
+bool Application::StartNetworkForChat() {
+#if CONFIG_NETWORK_ON_DEMAND
+    if (protocol_)
+        return false;
+    // Still connecting or activating: the chat starts when ready.
+    RequestNetwork(true);
+    return true;
+#else
+    return false;
+#endif
 }
 
 void Application::ActivationTask() {
@@ -833,6 +885,8 @@ void Application::HandleToggleChatEvent() {
     }
 
     if (!protocol_) {
+        if (state == kDeviceStateIdle && StartNetworkForChat())
+            return;
         ESP_LOGE(TAG, "Protocol not initialized");
         return;
     }
@@ -901,6 +955,8 @@ void Application::HandleStartListeningEvent() {
     }
 
     if (!protocol_) {
+        if (state == kDeviceStateIdle && StartNetworkForChat())
+            return;
         ESP_LOGE(TAG, "Protocol not initialized");
         return;
     }
@@ -937,7 +993,17 @@ void Application::HandleStopListeningEvent() {
 }
 
 void Application::HandleWakeWordDetectedEvent() {
-    if (!protocol_ || chat_suspended_.load()) {
+    if (chat_suspended_.load()) {
+        return;
+    }
+    if (!protocol_) {
+        // On demand: connect, then talk. The detection stopped the wake
+        // word; the idle state after activation turns it back on.
+        if (GetDeviceState() == kDeviceStateIdle && StartNetworkForChat())
+            return;
+        // Not connected yet some other way: keep listening for the wake word.
+        if (GetDeviceState() == kDeviceStateIdle)
+            audio_service_.EnableWakeWordDetection(true);
         return;
     }
 
@@ -1105,6 +1171,7 @@ void Application::HandleStateChangedEvent() {
             audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());
             break;
         case kDeviceStateWifiConfiguring:
+            chat_pending_ = false;  // Nothing to connect to until WiFi is set up
             audio_service_.EnableVoiceProcessing(false);
             audio_service_.EnableWakeWordDetection(false);
             break;

@@ -13,29 +13,43 @@ class LocalMusicPlayer;
 class LvglFont;
 namespace apps {
 class CalculatorApp;
+class ClockApp;
+class DrawApp;
 class EnglishApp;
 class GamesApp;
+class PianoApp;
 }
 
 /**
  * At power on a welcome screen shows until startup is done, then the home
  * screen opens (or the chatbot, when activation or WiFi setup needs it).
- * A touch home screen with five apps: the chatbot (the display's existing UI),
- * a music player for files on the SD card, games, English for children and a
- * calculator.
+ * A touch home screen with eight apps: the chatbot (the display's existing UI),
+ * a music player for files on the SD card, games, English for children, a
+ * calculator, a clock with a timer, drawing and a piano.
  *
  * Opt-in for boards with a touch-enabled LVGL display. Create it after the
  * display's SetupUI() has run (e.g. from Application::Schedule), from any task:
  * the constructor takes the display lock. All other methods run in the LVGL
  * context (event callbacks, LVGL timers) or with the display lock held.
  *
- * While Music or Games is open the chatbot is suspended so they never share the
+ * While Music, Games or Piano is open the chatbot is suspended so they never share the
  * speaker; leaving the app stops it and resumes the chatbot. On the
  * home screen a conversation (wake word, BOOT) switches to the chatbot app.
  */
 class Launcher {
 public:
-    enum class App { kHome, kChat, kMusic, kGames, kWelcome, kEnglish, kCalculator };
+    enum class App {
+        kHome,
+        kChat,
+        kMusic,
+        kGames,
+        kWelcome,
+        kEnglish,
+        kCalculator,
+        kClock,
+        kDraw,
+        kPiano
+    };
     using AppChangedCallback = std::function<void(App)>;
 
     // `player` may be null, and `music_dir` empty, when there is no SD card.
@@ -45,6 +59,11 @@ public:
 
     void Show(App app);
     App current() const { return current_; }
+
+    // The volume panel's sleep button, shown only while charging; the board
+    // turns the screen off. Call both with the display lock held.
+    void SetSleepHandler(std::function<void()> on_sleep);
+    void SetCharging(bool charging);
 
     // BOOT button: play/pause in the Music app. Returns false when the press
     // should go to the chatbot instead.
@@ -67,6 +86,9 @@ private:
     lv_obj_t* volume_panel_ = nullptr;
     lv_obj_t* volume_slider_ = nullptr;
     lv_obj_t* volume_value_label_ = nullptr;
+    lv_obj_t* sleep_button_ = nullptr;
+    std::function<void()> on_sleep_;
+    bool charging_ = false;
     int shown_volume_ = -1;
     lv_obj_t* welcome_screen_ = nullptr;
     lv_obj_t* welcome_eyes_[2] = {};
@@ -75,6 +97,9 @@ private:
     std::unique_ptr<apps::GamesApp> games_;
     std::unique_ptr<apps::EnglishApp> english_;
     std::unique_ptr<apps::CalculatorApp> calculator_;
+    std::unique_ptr<apps::ClockApp> clock_;
+    std::unique_ptr<apps::DrawApp> draw_;
+    std::unique_ptr<apps::PianoApp> piano_;
     lv_obj_t* home_button_ = nullptr;  // On the top layer, over the chatbot UI
 
     lv_obj_t* track_list_ = nullptr;         // Folder rows or track rows
@@ -86,6 +111,7 @@ private:
     lv_obj_t* title_label_ = nullptr;
     lv_obj_t* volume_label_ = nullptr;
     lv_obj_t* play_icon_ = nullptr;
+    lv_obj_t* shuffle_button_ = nullptr;
     uint32_t shown_revision_ = UINT32_MAX;
     int64_t activating_since_ms_ = 0;
     // The welcome screen stays until startup has been idle for kWelcomeIdleMs.
@@ -104,6 +130,7 @@ private:
     void BuildVolumePanel();
     void ShowVolumePanel(bool show);
     void UpdateVolumeUi();
+    void UpdateSleepButton();
     void PlayVolumeBeep();
     // Sets and saves the speaker volume (0-100); `round` snaps to fives.
     void SetVolume(int volume, bool round);

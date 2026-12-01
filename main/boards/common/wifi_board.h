@@ -10,6 +10,7 @@ class WifiBoard : public Board {
 protected:
     esp_timer_handle_t connect_timer_ = nullptr;
     bool in_config_mode_ = false;
+    bool wifi_started_ = false;  // The WiFi manager is set up (StartNetwork)
     NetworkEventCallback network_event_callback_ = nullptr;
 
     virtual std::string GetBoardJson() override;
@@ -25,6 +26,11 @@ protected:
      * Start WiFi connection attempt
      */
     void TryWifiConnect();
+
+    /**
+     * Set up the WiFi manager and its event forwarding, once
+     */
+    void InitializeWifi();
 
     /**
      * Enter WiFi configuration mode

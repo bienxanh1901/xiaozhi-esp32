@@ -6,7 +6,8 @@
             "name": "lcdwiki-es3c28p",
             "sdkconfig_append": [
                 "CONFIG_FATFS_API_ENCODING_UTF_8=y",
-                "CONFIG_LV_FONT_MONTSERRAT_28=y"
+                "CONFIG_LV_FONT_MONTSERRAT_28=y",
+                "CONFIG_NETWORK_ON_DEMAND=y"
             ]
         }
     ]

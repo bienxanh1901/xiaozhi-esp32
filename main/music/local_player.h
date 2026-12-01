@@ -55,6 +55,11 @@ public:
     void Next();
     void Previous();
     void Stop();
+    // Shuffle: Next, Previous and the move to the next song at the end of
+    // one follow a random order holding every track once. A track picked
+    // from the list starts a new order from it.
+    void SetShuffle(bool on);
+    bool shuffle() const;
 
     State GetState() const;
     // Index of the current track, or -1 when nothing is selected.
@@ -81,10 +86,20 @@ private:
     bool paused_ = false;
     bool exit_ = false;
     uint32_t revision_ = 0;
+    bool shuffle_ = false;
+    std::vector<int> order_;  // The play order while shuffling
     TaskHandle_t task_ = nullptr;
 
     void ScanDirectory(const std::string& directory, int depth, bool recursive);
     void RequestLocked(int index);
+    // Starts `index` without changing the shuffled order.
+    void Start(int index);
+    // A new random order of all tracks, with `first` (if >= 0) at its front.
+    void ShuffleLocked(int first);
+    // The track after (or before) the current one, or -1 at the end of the
+    // list when not `wrap`ping round.
+    int NextLocked(bool wrap);
+    int PreviousLocked();
     void BumpLocked() { ++revision_; }
     void Run();
     Result PlayFile(const std::string& path);

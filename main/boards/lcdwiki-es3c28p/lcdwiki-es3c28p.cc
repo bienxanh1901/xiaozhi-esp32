@@ -1,19 +1,20 @@
-#include <esp_lcd_panel_vendor.h>
 #include <esp_lcd_panel_io.h>
 #include <esp_lcd_panel_ops.h>
+#include <esp_lcd_panel_vendor.h>
+#include <atomic>
 
 #include <wifi_station.h>
-#include "wifi_board.h"
-#include "codecs/es8311_audio_codec.h"
-#include "display/lcd_display.h"
-#include "display/eye_display.h"
 #include "application.h"
-#include "button.h"
-#include "config.h"
-#include "mcp_server.h"
-#include "adc_battery_monitor.h"
 #include "apps/launcher.h"
+#include "battery_gauge.h"
+#include "button.h"
+#include "codecs/es8311_audio_codec.h"
+#include "config.h"
+#include "display/eye_display.h"
+#include "display/lcd_display.h"
+#include "mcp_server.h"
 #include "music/local_player.h"
+#include "wifi_board.h"
 
 #include <esp_log.h>
 #include <driver/i2c_master.h>
@@ -56,18 +57,30 @@ public:
 
         uint8_t reg = 0x02;
         uint8_t buf[5];
-        if (i2c_master_transmit_receive(dev_, &reg, 1, buf, 5, 50) != ESP_OK) return false;
+        if (i2c_master_transmit_receive(dev_, &reg, 1, buf, sizeof(buf), 50) != ESP_OK)
+            return false;
 
         uint8_t points = buf[0] & 0x0F;
         if (points == 0) return true;
 
+        const uint16_t px = ((buf[1] & 0x0F) << 8) | buf[2];
+        const uint16_t py = ((buf[3] & 0x0F) << 8) | buf[4];
+        // A noisy reading (seen while charging): more points than the panel
+        // tracks, or a point off the panel. Treat it as no touch.
+        if (points > 2 || px >= kRawWidth || py >= kRawHeight)
+            return true;
+
         touched = true;
-        x = ((buf[1] & 0x0F) << 8) | buf[2];
-        y = ((buf[3] & 0x0F) << 8) | buf[4];
+        x = px;
+        y = py;
         return true;
     }
 
 private:
+    // The panel's own (portrait) size.
+    static constexpr uint16_t kRawWidth = TOUCH_SWAP_XY ? DISPLAY_HEIGHT : DISPLAY_WIDTH;
+    static constexpr uint16_t kRawHeight = TOUCH_SWAP_XY ? DISPLAY_WIDTH : DISPLAY_HEIGHT;
+
     i2c_master_dev_handle_t dev_;
 };
 
@@ -77,12 +90,19 @@ private:
     EyeDisplay *display_;
     i2c_master_bus_handle_t codec_i2c_bus_;
     TouchDriver touch_;
-    AdcBatteryMonitor* adc_battery_monitor_;
+    BatteryGauge* battery_gauge_ = nullptr;
+    int battery_ticks_ = 0;
     lv_obj_t* talk_button_ = nullptr;
     lv_obj_t* talk_icon_ = nullptr;
     lv_indev_t* touch_indev_ = nullptr;
     bool touch_down_ = false;
     int64_t touch_down_ms_ = 0;
+    // The panel drops a held finger for up to ~150 ms at a time; a gap that
+    // short keeps the touch pressed at its last point instead of a release.
+    static constexpr int64_t kReleaseHoldMs = 160;
+    int64_t last_touch_ms_ = 0;
+    int last_sx_ = 0;
+    int last_sy_ = 0;
     bool sd_mounted_ = false;
     LocalMusicPlayer* music_player_ = nullptr;
     Launcher* launcher_ = nullptr;
@@ -93,6 +113,47 @@ private:
     esp_timer_handle_t battery_timer_ = nullptr;
     int logged_level_ = -1;
     bool logged_charging_ = false;
+    // Sleep (the volume panel's button while charging): screen off, chatbot
+    // and wake word off, until a touch or BOOT.
+    std::atomic<bool> sleeping_{false};
+    bool swallow_touch_ = false;  // The touch that wakes it does nothing else
+    lv_obj_t* sleep_cover_ = nullptr;
+    uint8_t brightness_before_sleep_ = 100;
+
+    // Call with the display lock held.
+    void EnterSleep() {
+        if (sleeping_)
+            return;
+        ESP_LOGI(TAG, "Sleeping");
+        brightness_before_sleep_ = GetBacklight()->brightness();
+        // Black, and over everything, so nothing is touched by accident.
+        sleep_cover_ = lv_obj_create(lv_layer_sys());
+        lv_obj_remove_style_all(sleep_cover_);
+        lv_obj_set_size(sleep_cover_, LV_PCT(100), LV_PCT(100));
+        lv_obj_set_style_bg_color(sleep_cover_, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(sleep_cover_, LV_OPA_COVER, 0);
+        GetBacklight()->SetBrightness(0);
+        sleeping_ = true;
+        // Ends any conversation and turns the wake word off; the microphone
+        // then powers down on its own.
+        Application::GetInstance().SetChatSuspended(true);
+    }
+
+    // Call with the display lock held.
+    void WakeFromSleep() {
+        if (!sleeping_)
+            return;
+        ESP_LOGI(TAG, "Waking up");
+        sleeping_ = false;
+        if (sleep_cover_ != nullptr) {
+            lv_obj_delete(sleep_cover_);
+            sleep_cover_ = nullptr;
+        }
+        GetBacklight()->SetBrightness(brightness_before_sleep_ > 0 ? brightness_before_sleep_
+                                                                   : 100);
+        // Sleep starts from the home screen, where the chatbot is not suspended.
+        Application::GetInstance().SetChatSuspended(false);
+    }
 
     // The status bar's battery icon sits under the full-screen eye face, so
     // show the level in the top-right corner, above the face.
@@ -120,12 +181,21 @@ private:
         }
 
         esp_timer_create_args_t args = {};
-        args.callback = [](void* arg) { static_cast<LcdwikiEs3c28pBoard*>(arg)->UpdateBatteryIndicator(); };
+        // Sample every second; the indicator follows every ten, or at once
+        // when a charger comes or goes.
+        args.callback = [](void* arg) {
+            auto* self = static_cast<LcdwikiEs3c28pBoard*>(arg);
+            const bool was_charging = self->battery_gauge_->charging();
+            self->battery_gauge_->Sample();
+            if (++self->battery_ticks_ % 10 == 0 ||
+                self->battery_gauge_->charging() != was_charging) {
+                self->UpdateBatteryIndicator();
+            }
+        };
         args.arg = this;
         args.name = "battery_ui";
         ESP_ERROR_CHECK(esp_timer_create(&args, &battery_timer_));
-        // The first estimate needs a few ADC samples; refresh every 10 s.
-        ESP_ERROR_CHECK(esp_timer_start_periodic(battery_timer_, 10 * 1000 * 1000));
+        ESP_ERROR_CHECK(esp_timer_start_periodic(battery_timer_, 1000 * 1000));
     }
 
     void UpdateBatteryIndicator() {
@@ -138,7 +208,9 @@ private:
         if (level != logged_level_ || charging != logged_charging_) {
             logged_level_ = level;
             logged_charging_ = charging;
-            ESP_LOGI(TAG, "Battery %d%%%s", level, charging ? ", charging" : "");
+            ESP_LOGI(TAG, "Battery %d%%%s, %d mV (charge offset %d)", level,
+                     charging ? ", charging" : "", battery_gauge_->millivolts(),
+                     battery_gauge_->charge_offset_mv());
         }
 
         static const char* const kLevels[] = {
@@ -166,6 +238,8 @@ private:
         lv_label_set_text(battery_text_, text);
         lv_obj_set_style_text_color(battery_icon_, color, 0);
         lv_obj_set_style_text_color(battery_text_, color, 0);
+        if (launcher_ != nullptr)
+            launcher_->SetCharging(charging);
     }
 
     // The touch panel reports portrait coordinates; the screen runs landscape.
@@ -234,7 +308,8 @@ private:
     }
 
     void InitializeBatteryMonitor() {
-        adc_battery_monitor_ = new AdcBatteryMonitor(ADC_UNIT_1, ADC_CHANNEL_8, 200000, 200000, GPIO_NUM_NC);
+        // GPIO9 through a 200k/200k divider.
+        battery_gauge_ = new BatteryGauge(ADC_UNIT_1, ADC_CHANNEL_8, 2.0f);
     }
 
     // LVGL pointer input from the FT6336G. Runs in the LVGL task.
@@ -245,17 +320,35 @@ private:
         if (!self->touch_.Read(touched, x, y)) touched = false;
 
         const int64_t now_ms = esp_timer_get_time() / 1000;
+        // Asleep: a touch wakes the board, and that touch goes nowhere else.
+        if (touched && self->sleeping_) {
+            self->WakeFromSleep();
+            self->swallow_touch_ = true;
+        }
+        if (self->swallow_touch_) {
+            if (!touched)
+                self->swallow_touch_ = false;
+            data->state = LV_INDEV_STATE_RELEASED;
+            return;
+        }
         if (touched) {
             int sx, sy;
             TouchToScreen(x, y, sx, sy);
             data->point.x = sx;
             data->point.y = sy;
             data->state = LV_INDEV_STATE_PRESSED;
+            self->last_touch_ms_ = now_ms;
+            self->last_sx_ = sx;
+            self->last_sy_ = sy;
             if (!self->touch_down_) {
                 self->touch_down_ = true;
                 self->touch_down_ms_ = now_ms;
                 ESP_LOGI(TAG, "Touch raw=(%u,%u) screen=(%d,%d)", x, y, sx, sy);
             }
+        } else if (self->touch_down_ && now_ms - self->last_touch_ms_ < kReleaseHoldMs) {
+            data->point.x = self->last_sx_;
+            data->point.y = self->last_sy_;
+            data->state = LV_INDEV_STATE_PRESSED;
         } else {
             data->state = LV_INDEV_STATE_RELEASED;
             if (self->touch_down_) {
@@ -342,6 +435,7 @@ private:
                                      }
                                  });
         DisplayLockGuard lock(display_);
+        launcher_->SetSleepHandler([this]() { EnterSleep(); });
         lv_obj_delete(boot_cover_);
         boot_cover_ = nullptr;
     }
@@ -375,6 +469,11 @@ private:
 
     void InitializeButtons() {
         boot_button_.OnClick([this]() {
+            if (sleeping_) {
+                DisplayLockGuard lock(display_);
+                WakeFromSleep();
+                return;
+            }
             if (launcher_ != nullptr && launcher_->HandleBootButton()) {
                 return;  // play/pause in the music app
             }
@@ -460,9 +559,13 @@ public:
     }
 
     virtual bool GetBatteryLevel(int &level, bool& charging, bool& discharging) override {
-        charging = adc_battery_monitor_->IsCharging();
-        discharging = adc_battery_monitor_->IsDischarging();
-        level = adc_battery_monitor_->GetBatteryLevel();
+        // Read from the esp_timer task that samples it; plain ints, a stale
+        // value at worst.
+        level = battery_gauge_->level();
+        if (level < 0)
+            return false;  // still settling
+        charging = battery_gauge_->charging();
+        discharging = !charging;
         return true;
     }
 };

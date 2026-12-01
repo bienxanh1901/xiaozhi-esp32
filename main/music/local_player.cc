@@ -7,14 +7,15 @@
 #include <dirent.h>
 #include <memory>
 
-#include <esp_log.h>
-#include <esp_audio_simple_dec.h>
 #include <esp_aac_dec.h>
+#include <esp_ae_rate_cvt.h>
+#include <esp_audio_simple_dec.h>
+#include <esp_audio_simple_dec_default.h>
 #include <esp_flac_dec.h>
+#include <esp_log.h>
 #include <esp_mp3_dec.h>
 #include <esp_pcm_dec.h>
-#include <esp_audio_simple_dec_default.h>
-#include <esp_ae_rate_cvt.h>
+#include <esp_random.h>
 
 #include "audio_service.h"
 
@@ -201,6 +202,10 @@ size_t LocalMusicPlayer::Scan(const std::string& directory, bool recursive) {
     ScanDirectory(directory, 0, recursive);
     std::sort(paths_.begin(), paths_.end(),
               [](const std::string& a, const std::string& b) { return Lowercase(a) < Lowercase(b); });
+    order_.clear();
+    if (shuffle_) {
+        ShuffleLocked(-1);
+    }
     BumpLocked();
     ESP_LOGI(TAG, "Found %u tracks in %s", static_cast<unsigned>(paths_.size()), directory.c_str());
     return paths_.size();
@@ -236,10 +241,99 @@ void LocalMusicPlayer::Play(size_t index) {
         if (index >= paths_.size()) {
             return;
         }
-        RequestLocked(static_cast<int>(index));
+        if (shuffle_) {
+            ShuffleLocked(static_cast<int>(index));  // The rest follow it
+        }
+    }
+    Start(static_cast<int>(index));
+}
+
+void LocalMusicPlayer::Start(int index) {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (index < 0 || index >= static_cast<int>(paths_.size())) {
+            return;
+        }
+        RequestLocked(index);
     }
     // Drop audio already queued for the old track and unblock its push.
     audio_service_.ResetDecoder();
+}
+
+void LocalMusicPlayer::ShuffleLocked(int first) {
+    const int count = static_cast<int>(paths_.size());
+    order_.resize(count);
+    for (int i = 0; i < count; ++i) {
+        order_[i] = i;
+    }
+    for (int i = count - 1; i > 0; --i) {
+        std::swap(order_[i], order_[esp_random() % (i + 1)]);
+    }
+    if (first >= 0 && first < count) {
+        std::swap(*std::find(order_.begin(), order_.end(), first), order_[0]);
+    }
+}
+
+int LocalMusicPlayer::NextLocked(bool wrap) {
+    const int count = static_cast<int>(paths_.size());
+    if (count == 0) {
+        return -1;
+    }
+    if (!shuffle_) {
+        return current_ + 1 < count ? current_ + 1 : (wrap ? 0 : -1);
+    }
+    if (static_cast<int>(order_.size()) != count) {
+        ShuffleLocked(current_);
+    }
+    auto it = std::find(order_.begin(), order_.end(), current_);
+    if (it == order_.end()) {
+        return order_[0];
+    }
+    if (it + 1 != order_.end()) {
+        return *(it + 1);
+    }
+    if (!wrap) {
+        return -1;
+    }
+    // Round again in a new order, not starting with the song just heard.
+    ShuffleLocked(-1);
+    if (count > 1 && order_[0] == current_) {
+        std::swap(order_[0], order_[count - 1]);
+    }
+    return order_[0];
+}
+
+int LocalMusicPlayer::PreviousLocked() {
+    const int count = static_cast<int>(paths_.size());
+    if (count == 0) {
+        return -1;
+    }
+    if (!shuffle_) {
+        return current_ <= 0 ? count - 1 : current_ - 1;
+    }
+    if (static_cast<int>(order_.size()) != count) {
+        ShuffleLocked(current_);
+    }
+    auto it = std::find(order_.begin(), order_.end(), current_);
+    return it == order_.end() || it == order_.begin() ? order_.back() : *(it - 1);
+}
+
+void LocalMusicPlayer::SetShuffle(bool on) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (on == shuffle_) {
+        return;
+    }
+    shuffle_ = on;
+    order_.clear();
+    if (on) {
+        ShuffleLocked(current_);  // The song playing goes on, then the rest
+    }
+    BumpLocked();
+}
+
+bool LocalMusicPlayer::shuffle() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return shuffle_;
 }
 
 void LocalMusicPlayer::TogglePause() {
@@ -256,7 +350,10 @@ void LocalMusicPlayer::TogglePause() {
             BumpLocked();
             cv_.notify_all();
         } else if (!paths_.empty()) {
-            start = current_ >= 0 ? current_ : 0;
+            // From the start, or a random song when shuffling.
+            start = current_ >= 0 ? current_
+                    : shuffle_    ? static_cast<int>(esp_random() % paths_.size())
+                                  : 0;
         }
     }
     if (start >= 0) {
@@ -268,20 +365,18 @@ void LocalMusicPlayer::Next() {
     int index;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (paths_.empty()) return;
-        index = (current_ + 1) % static_cast<int>(paths_.size());
+        index = NextLocked(true);
     }
-    Play(index);
+    Start(index);
 }
 
 void LocalMusicPlayer::Previous() {
     int index;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (paths_.empty()) return;
-        index = current_ <= 0 ? static_cast<int>(paths_.size()) - 1 : current_ - 1;
+        index = PreviousLocked();
     }
-    Play(index);
+    Start(index);
 }
 
 void LocalMusicPlayer::Stop() {
@@ -353,9 +448,11 @@ void LocalMusicPlayer::Run() {
         if (requested_ >= 0 || interrupt_) {
             continue;  // Play/Next/Previous picked a new track, or Stop() ran
         }
-        // Carry on through the list; a broken file is skipped, not fatal.
-        if (current_ + 1 < static_cast<int>(paths_.size())) {
-            requested_ = current_ + 1;
+        // Carry on through the list (or the shuffled order); a broken file
+        // is skipped, not fatal.
+        const int next = NextLocked(false);
+        if (next >= 0) {
+            requested_ = next;
         } else {
             state_ = State::kStopped;
             BumpLocked();

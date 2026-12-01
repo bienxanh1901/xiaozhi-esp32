@@ -36,11 +36,21 @@ does not. Touch is detected at startup and skipped when absent.
 
 On boards with touch (ES3C28P) the device powers on to a welcome screen
 (a robot face, "hello" and "please wait"). Once startup is done it opens a home
-screen with five apps; when activation or WiFi setup needs the user, the
+screen with eight apps; when activation or WiFi setup needs the user, the
 chatbot screen opens instead. The volume button at the top left of the home
 screen shows the speaker volume; tap it for a panel with a slider and
 -/+ buttons (steps of 10, a beep at the new level). The volume is saved, and is
-the same one the chatbot changes by voice. The apps are (`main/apps/launcher.*`):
+the same one the chatbot changes by voice. While the board charges, the panel
+also has a "Ngủ" (sleep) button in its bottom row: the screen goes black and the backlight off,
+and the chatbot, wake word and microphone stop. A touch anywhere or BOOT wakes
+it on the home screen; the waking touch presses nothing. The apps are
+(`main/apps/launcher.*`):
+
+The board starts offline (`CONFIG_NETWORK_ON_DEMAND`): WiFi, the update check
+and the server connection start only when the chatbot is used — opening the
+Chatbot app, a wake word, BOOT or the talk button. A wake word or button press
+then starts the conversation once connected. It stays connected afterwards.
+Until then the Clock has no time.
 
 - **Chatbot**: the voice assistant with the robot eyes. A home button sits in
   the bottom-left corner. A conversation started from the home screen (wake
@@ -50,7 +60,10 @@ the same one the chatbot changes by voice. The apps are (`main/apps/launcher.*`)
   songs at the top of the card show as "SD card"). Tap a folder for its songs
   and a song to play it; previous and next stay in that folder. The back
   arrow returns to the folders without stopping the song. The bar below has
-  previous, play/pause, next and volume. BOOT is play/pause
+  shuffle, previous, play/pause, next and volume. Shuffle (lit while on, and
+  remembered after a restart) plays the folder in a random order that holds
+  every song once; a song tapped in the list starts a new order from it.
+  BOOT is play/pause
   while this app is open. The chatbot is paused here (no wake word) so it
   never talks over the music; leaving the app stops playback and resumes it.
 
@@ -106,7 +119,8 @@ the same one the chatbot changes by voice. The apps are (`main/apps/launcher.*`)
   word. Words are not spoken during a conversation.
   The word clips and pictures live in `main/apps/english_assets/` and are
   packed into the assets partition: clips (about 2 KB each) from
-  `scripts/gen_english_audio.py` (edge-tts, voice `en-US-AnaNeural`), pictures
+  `scripts/gen_english_audio.py` (edge-tts, voice `en-US-JennyNeural`, 20%
+  slower, made loud and clear for the small speaker), pictures
   (88x88 RGB565A8, 23 KB each) from `scripts/gen_english_images.py` (Noto Color
   Emoji, Apache License 2.0). After adding a word, give it an emoji in that
   script, run both scripts and flash the assets too. Without the pictures a
@@ -117,6 +131,23 @@ the same one the chatbot changes by voice. The apps are (`main/apps/launcher.*`)
   -, as at school), decimals, C to clear and a delete key. The line above the
   sum shows the answer so far; dividing by 0 shows a message. The rules are in
   `main/apps/calculator.*` with a host test. A wake word opens the chatbot.
+- **Clock**: the time and the date in Vietnamese, from the clock the server
+  sets when the chatbot connects ("Chưa có giờ" until then), and a countdown timer with 1, 3,
+  5 and 10 minute buttons, start/pause and reset. At the end 00:00 blinks and
+  a chime plays a few times. A wake word opens the chatbot; the timer keeps
+  running meanwhile, but it stops when the app is left for another one.
+- **Draw**: finger painting on a white page with seven colors, an eraser,
+  three brush sizes (the button with the dot) and a button that clears the
+  page. The page stays until cleared or the device restarts; it is kept in
+  PSRAM. A wake word opens the chatbot.
+- **Piano**: eight colored keys from C to the next C (Đô Rê Mi Fa Sol La Si
+  Đô). Tap a key, or slide along them; a new note cuts off the last. The notes
+  are made on the device, not stored. Like Games, it pauses the chatbot.
+
+The touch driver bridges gaps of up to 160 ms in a held touch, which some
+panels drop several times a second, so one tap is one press.
+
+The Clock, Draw and Piano logic (`main/apps/app_logic.*`) has a host test.
 
 The SD card must be FAT32. File names may use Vietnamese and other non-ASCII
 characters (the board enables UTF-8 file names).
@@ -142,9 +173,15 @@ the usual status bar and chat text underneath.
 
 The top-right corner shows the battery icon and percentage, refreshed every
 10 seconds: red at 15% or below, a green bolt while charging. The TP4054
-charge status is not wired to a GPIO, so charging is inferred from the
-voltage trend and can take a minute to show. Without a battery fitted the
-reading follows the charger voltage.
+charge status is not wired to a GPIO, so `battery_gauge.*` works from the
+voltage on GPIO9 (a 200k/200k divider), sampled every second: charging is a
+USB connection to a computer, or the jump of 90 mV or more when a charger is
+plugged in or pulled, or a steady rise over five minutes. Charging lifts the
+reading above what the cell holds; the size of the plug-in jump is taken as
+that offset (120 mV until one is seen) and taken off. The shown level moves
+1% at a time, up only while charging and down only otherwise. Each change is
+logged with the voltage. Without a battery fitted the reading follows the
+charger voltage.
 
 ## Build
 

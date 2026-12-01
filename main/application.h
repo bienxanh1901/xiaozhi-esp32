@@ -136,7 +136,16 @@ public:
     // word off, and ignores chat triggers until resumed. Safe from any task.
     void SetChatSuspended(bool suspended);
     bool IsChatSuspended() const { return chat_suspended_.load(); }
-    
+
+    // With CONFIG_NETWORK_ON_DEMAND the device starts offline. This starts the
+    // network, activation and protocol, if not yet started; with `then_chat`
+    // a conversation starts once they are ready, as if BOOT were pressed.
+    // A no-op without the option. Safe from any task.
+    void RequestNetwork(bool then_chat);
+    // True from a chat request until the conversation can start (the network
+    // is coming up), so a UI can show the chatbot meanwhile.
+    bool IsChatPending() const { return chat_pending_.load(); }
+
     /**
      * Reset protocol resources (thread-safe)
      * Can be called from any task to release resources allocated after network connected
@@ -177,6 +186,11 @@ private:
     std::string pending_music_title_;  // Title shown for the pending track
     int64_t pending_music_deadline_us_ = 0;  // A queued song expires if it cannot start
     std::atomic<bool> chat_suspended_{false};
+    bool network_requested_ = false;  // Main task only
+    std::atomic<bool> chat_pending_{false};
+    // Starts the network on demand for a chat trigger; false when the network
+    // is already up (or not on demand) and the trigger should go on as usual.
+    bool StartNetworkForChat();
     int clock_ticks_ = 0;
     TaskHandle_t activation_task_handle_ = nullptr;
 

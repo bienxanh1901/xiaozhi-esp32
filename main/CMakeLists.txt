@@ -13,6 +13,10 @@ set(SOURCES "audio/audio_codec.cc"
             "apps/english_words.cc"
             "apps/calculator.cc"
             "apps/calculator_app.cc"
+            "apps/app_logic.cc"
+            "apps/clock_app.cc"
+            "apps/draw_app.cc"
+            "apps/piano_app.cc"
             "audio/codecs/no_audio_codec.cc"
             "audio/codecs/box_audio_codec.cc"
             "audio/codecs/es8311_audio_codec.cc"
@@ -1158,6 +1162,7 @@ idf_component_register(SRCS ${SOURCES}
                         esp_driver_jpeg
                         esp_driver_ppa
                         esp_driver_tsens
+                        esp_driver_usb_serial_jtag
                         esp_app_format
                         app_update
                         spi_flash
