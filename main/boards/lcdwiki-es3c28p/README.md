@@ -178,7 +178,8 @@ voltage on GPIO9 (a 200k/200k divider), sampled every second: charging is a
 USB connection to a computer, or the jump of 90 mV or more when a charger is
 plugged in or pulled, or a steady rise over five minutes. Charging lifts the
 reading above what the cell holds; the size of the plug-in jump is taken as
-that offset (120 mV until one is seen) and taken off. The shown level moves
+that offset (120 mV until one is seen, then kept in NVS as
+battery/chg_offset) and taken off. The shown level moves
 1% at a time, up only while charging and down only otherwise. Each change is
 logged with the voltage. Without a battery fitted the reading follows the
 charger voltage.

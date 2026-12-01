@@ -6,6 +6,8 @@
 #include <driver/usb_serial_jtag.h>
 #include <esp_log.h>
 
+#include "settings.h"
+
 #define TAG "BatteryGauge"
 
 namespace {
@@ -23,6 +25,8 @@ constexpr Point kCurve[] = {
 constexpr int kFullMv = 4170;          // the charger holds the cell here at the end
 constexpr int kFullSeconds = 20 * 60;  // that long there and it is full
 constexpr int kLearnSeconds = 20;      // the jump has settled by then
+constexpr int kMinOffsetMv = 30;
+constexpr int kMaxOffsetMv = 300;
 
 }  // namespace
 
@@ -44,6 +48,12 @@ BatteryGauge::BatteryGauge(adc_unit_t unit, adc_channel_t channel, float divider
         ESP_LOGW(TAG, "No ADC calibration; levels are rough");
         cali_ = nullptr;
     }
+    // The offset learned on an earlier run, so a restart does not lose it.
+    Settings settings("battery");
+    const int saved = settings.GetInt("chg_offset", 0);
+    if (saved >= kMinOffsetMv && saved <= kMaxOffsetMv)
+        charge_offset_mv_ = saved;
+    ESP_LOGI(TAG, "Charge offset %d mV%s", charge_offset_mv_, saved ? " (saved)" : "");
 }
 
 // Sixteen reads; the middle eight are averaged so one spike does nothing.
@@ -147,8 +157,11 @@ void BatteryGauge::Sample() {
     // The size of the jump is how much charging lifts the reading.
     if (learn_in_ > 0 && --learn_in_ == 0) {
         const int jump = charging_ ? now - learn_from_mv_ : learn_from_mv_ - now;
-        if (jump >= 30 && jump <= 300)
+        if (jump >= kMinOffsetMv && jump <= kMaxOffsetMv && jump != charge_offset_mv_) {
             charge_offset_mv_ = jump;
+            Settings settings("battery", true);
+            settings.SetInt("chg_offset", jump);
+        }
         ESP_LOGI(TAG, "Jump %d mV, charge offset %d mV", jump, charge_offset_mv_);
     }
 
