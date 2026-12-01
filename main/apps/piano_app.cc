@@ -4,7 +4,6 @@
 #include <vector>
 
 #include <esp_log.h>
-#include <esp_timer.h>
 
 #include "application.h"
 #include "board.h"
@@ -130,7 +129,6 @@ void PianoApp::Run() {
     const size_t chunk = static_cast<size_t>(sample_rate) * kChunkMs / 1000;
     ESP_LOGI(TAG, "Notes at %d Hz", sample_rate);
     uint32_t handled = 0;
-    bool timed = false;
     while (true) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         uint32_t request;
@@ -143,13 +141,7 @@ void PianoApp::Run() {
             // Until it ends or another request comes.
             while (!note.done() && request_.load() == request) {
                 std::vector<int16_t> pcm(chunk);
-                const int64_t start_us = esp_timer_get_time();
                 pcm.resize(note.Render(pcm.data(), pcm.size()));
-                if (!timed) {
-                    ESP_LOGI(TAG, "A %d ms chunk takes %d us to make", kChunkMs,
-                             static_cast<int>(esp_timer_get_time() - start_us));
-                    timed = true;
-                }
                 if (!audio.PushPcmToPlaybackQueue(std::move(pcm)))
                     break;  // Cut off
             }
