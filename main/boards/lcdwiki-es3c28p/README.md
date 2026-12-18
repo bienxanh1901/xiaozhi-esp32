@@ -103,11 +103,13 @@ Until then the Clock has no time.
   - *Balloon Pop*: tap the balloons before they float away. Three may escape;
     they rise faster as the score grows, and the best score is kept.
 - **English**: English words for children, with Vietnamese meanings
-  (`main/apps/english_app.*`, words in `english_words.cc`). Thirty
+  (`main/apps/english_app.*`, words in `english_words.cc`). Thirty-five
   topics in a menu that scrolls: colors, numbers, things, animals, fruits, the
   body, food, vegetables, vehicles, nature, clothes, family, school, toys, jobs,
   feelings, the home, sports, sea animals, insects, weather, shapes, actions,
-  musical instruments, birds, places, summer, winter, the zoo and space. A
+  musical instruments, birds, places, summer, winter, the zoo, space,
+  greetings, everyday sentences ("Wash your hands.", "Time for bed!"), the
+  days of the week, the months and time words. A
   tile shows its topic's first picture. Each topic shows word
   cards (a color swatch, a digit or a picture, the English word and its
   meaning) and says the word; tap the picture to hear it again, and the arrows
@@ -124,7 +126,12 @@ Until then the Clock has no time.
   (88x88 RGB565A8, 23 KB each) from `scripts/gen_english_images.py` (Noto Color
   Emoji, Apache License 2.0). After adding a word, give it an emoji in that
   script, run both scripts and flash the assets too. Without the pictures a
-  card falls back to an icon or the word's first letter.
+  card falls back to an icon or the word's first letter. The greeting,
+  sentence and time topics use icons and the days and months their first
+  letter, so they need no pictures: the 8 MB assets partition has only about
+  300 KB left. A phrase is spoken as written; its clip name drops the
+  punctuation ("I'm fine." is `en_im_fine.ogg`), and in the quiz it is shown in
+  the smaller theme font.
   The chatbot stays on here, so a wake word opens it. English words use the
   built-in Montserrat 28 font (`CONFIG_LV_FONT_MONTSERRAT_28`).
 - **Calculator**: a keypad with + - x : (x and : are worked out before + and

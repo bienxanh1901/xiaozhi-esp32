@@ -1,6 +1,8 @@
 // Host test for main/apps/english_words.cc; built and run by test_english_words.py.
+#include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <random>
 #include <set>
 #include <string>
@@ -22,7 +24,8 @@ static std::mt19937 engine(7);
 static uint32_t TestRandom() { return static_cast<uint32_t>(engine()); }
 
 static void TestTopics() {
-    CHECK(TopicCount() >= 6 && TopicCount() <= 30);  // The menu scrolls
+    CHECK(TopicCount() >= 6 && TopicCount() <= 40);  // The menu scrolls
+    std::map<std::string, std::string> clips;  // Clip name -> the text it speaks
     for (int t = 0; t < TopicCount(); ++t) {
         const Topic& topic = GetTopic(t);
         CHECK(topic.name != nullptr && topic.icon != nullptr);
@@ -32,7 +35,22 @@ static void TestTopics() {
             const Word& word = topic.words[w];
             CHECK(word.en != nullptr && word.en[0] != '\0');
             CHECK(word.vi != nullptr && word.vi[0] != '\0');
-            CHECK(strlen(word.en) <= 11);  // Fits an answer button
+            // A word fits an answer button in the large font; a phrase (with a
+            // space or punctuation) gets the smaller font, on up to two lines.
+            const bool phrase = strpbrk(word.en, " ,.!?'") != nullptr;
+            CHECK(strlen(word.en) <= (phrase ? 18u : 11u));
+            CHECK(strspn(word.en, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ ,.!?'") ==
+                  strlen(word.en));
+            // Two texts must not share a clip ("en_" + name + ".ogg" fits 31).
+            std::string clip;
+            for (const char* c = word.en; *c; ++c) {
+                if (*c == ' ') clip += '_';
+                else if (isalpha(static_cast<unsigned char>(*c)))
+                    clip += static_cast<char>(tolower(static_cast<unsigned char>(*c)));
+            }
+            CHECK(clip.size() + 7 <= 31);
+            auto [it, added] = clips.emplace(clip, word.en);
+            CHECK(added || it->second == word.en);
             // Quiz buttons must be told apart, and so must the prompts.
             CHECK(english.insert(word.en).second);
             CHECK(vietnamese.insert(word.vi).second);

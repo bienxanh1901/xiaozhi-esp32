@@ -231,6 +231,79 @@ constexpr Word kSpace[] = {
     {"telescope", "kính thiên văn"},
 };
 
+// Phrases and sentences: the picture is an icon, the meaning says which one.
+constexpr Word kGreetings[] = {
+    {"Hello!", "xin chào", 0, MATERIAL_SYMBOLS_CHAT_BUBBLE},
+    {"Goodbye!", "tạm biệt", 0, MATERIAL_SYMBOLS_CHAT_BUBBLE},
+    {"Good morning!", "chào buổi sáng", 0, MATERIAL_SYMBOLS_BRIGHTNESS_6},
+    {"Good afternoon!", "chào buổi chiều", 0, MATERIAL_SYMBOLS_BRIGHTNESS_6},
+    {"Good night!", "chúc ngủ ngon", 0, MATERIAL_SYMBOLS_ALARM},
+    {"How are you?", "bạn có khỏe không?", 0, MATERIAL_SYMBOLS_HELP},
+    {"I'm fine.", "mình khỏe", 0, MATERIAL_SYMBOLS_CHECK_CIRCLE},
+    {"Thank you!", "cảm ơn", 0, MATERIAL_SYMBOLS_FAVORITE},
+    {"You're welcome.", "không có gì", 0, MATERIAL_SYMBOLS_FAVORITE},
+    {"Sorry!", "xin lỗi", 0, MATERIAL_SYMBOLS_CHAT_BUBBLE},
+    {"Please.", "làm ơn", 0, MATERIAL_SYMBOLS_CHAT_BUBBLE},
+    {"Excuse me.", "xin phép", 0, MATERIAL_SYMBOLS_CHAT_BUBBLE},
+    {"Nice to meet you!", "rất vui được gặp bạn", 0, MATERIAL_SYMBOLS_PERSON},
+    {"See you later!", "hẹn gặp lại", 0, MATERIAL_SYMBOLS_CHAT_BUBBLE},
+    {"What's your name?", "bạn tên là gì?", 0, MATERIAL_SYMBOLS_HELP},
+    {"Happy birthday!", "chúc mừng sinh nhật", 0, MATERIAL_SYMBOLS_STAR},
+};
+
+constexpr Word kSentences[] = {
+    {"Yes.", "vâng, có", 0, MATERIAL_SYMBOLS_CHECK},
+    {"No.", "không", 0, MATERIAL_SYMBOLS_CLOSE},
+    {"Stand up!", "đứng lên nào", 0, MATERIAL_SYMBOLS_ARROW_UPWARD},
+    {"Sit down, please.", "mời ngồi xuống", 0, MATERIAL_SYMBOLS_ARROW_DOWNWARD},
+    {"Come here!", "lại đây nào", 0, MATERIAL_SYMBOLS_PERSON},
+    {"Look!", "nhìn này", 0, MATERIAL_SYMBOLS_SEARCH},
+    {"Listen!", "nghe này", 0, MATERIAL_SYMBOLS_HEADPHONES},
+    {"Be quiet!", "giữ trật tự", 0, MATERIAL_SYMBOLS_VOLUME_OFF},
+    {"Let's play!", "cùng chơi nào", 0, MATERIAL_SYMBOLS_SPORTS_ESPORTS},
+    {"Let's sing!", "cùng hát nào", 0, MATERIAL_SYMBOLS_MUSIC_NOTE},
+    {"Wash your hands.", "rửa tay đi", 0, MATERIAL_SYMBOLS_CHECK_CIRCLE},
+    {"Brush your teeth.", "đánh răng đi", 0, MATERIAL_SYMBOLS_CHECK_CIRCLE},
+    {"Time to eat!", "đến giờ ăn rồi", 0, MATERIAL_SYMBOLS_SCHEDULE},
+    {"Time for bed!", "đến giờ đi ngủ", 0, MATERIAL_SYMBOLS_ALARM},
+    {"I'm hungry.", "mình đói", 0, MATERIAL_SYMBOLS_INFO},
+    {"I'm thirsty.", "mình khát nước", 0, MATERIAL_SYMBOLS_INFO},
+    {"I love you!", "mình yêu bạn", 0, MATERIAL_SYMBOLS_FAVORITE},
+    {"Well done!", "giỏi lắm", 0, MATERIAL_SYMBOLS_STAR},
+    {"Help me, please.", "giúp mình với", 0, MATERIAL_SYMBOLS_HELP},
+    {"Can I go out?", "cho mình ra ngoài nhé?", 0, MATERIAL_SYMBOLS_ARROW_FORWARD},
+};
+
+constexpr Word kDays[] = {
+    {"Monday", "thứ Hai"},   {"Tuesday", "thứ Ba"}, {"Wednesday", "thứ Tư"},
+    {"Thursday", "thứ Năm"}, {"Friday", "thứ Sáu"}, {"Saturday", "thứ Bảy"},
+    {"Sunday", "Chủ nhật"},
+};
+
+constexpr Word kMonths[] = {
+    {"January", "tháng Một"},  {"February", "tháng Hai"},      {"March", "tháng Ba"},
+    {"April", "tháng Tư"},     {"May", "tháng Năm"},           {"June", "tháng Sáu"},
+    {"July", "tháng Bảy"},     {"August", "tháng Tám"},        {"September", "tháng Chín"},
+    {"October", "tháng Mười"}, {"November", "tháng Mười Một"}, {"December", "tháng Mười Hai"},
+};
+
+constexpr Word kTime[] = {
+    {"morning", "buổi sáng", 0, MATERIAL_SYMBOLS_BRIGHTNESS_6},
+    {"afternoon", "buổi chiều", 0, MATERIAL_SYMBOLS_BRIGHTNESS_6},
+    {"evening", "buổi tối", 0, MATERIAL_SYMBOLS_BRIGHTNESS_6},
+    {"night", "ban đêm", 0, MATERIAL_SYMBOLS_ALARM},
+    {"today", "hôm nay", 0, MATERIAL_SYMBOLS_CALENDAR_MONTH},
+    {"tomorrow", "ngày mai", 0, MATERIAL_SYMBOLS_ARROW_FORWARD},
+    {"yesterday", "hôm qua", 0, MATERIAL_SYMBOLS_ARROW_BACK},
+    {"day", "ngày", 0, MATERIAL_SYMBOLS_CALENDAR_MONTH},
+    {"week", "tuần", 0, MATERIAL_SYMBOLS_CALENDAR_MONTH},
+    {"month", "tháng", 0, MATERIAL_SYMBOLS_CALENDAR_MONTH},
+    {"year", "năm", 0, MATERIAL_SYMBOLS_CALENDAR_MONTH},
+    {"hour", "giờ", 0, MATERIAL_SYMBOLS_SCHEDULE},
+    {"minute", "phút", 0, MATERIAL_SYMBOLS_SCHEDULE},
+    {"birthday", "sinh nhật", 0, MATERIAL_SYMBOLS_STAR},
+};
+
 constexpr Topic kTopics[] = {
     {"Màu sắc", MATERIAL_SYMBOLS_BRIGHTNESS_6, 0xC62828, Picture::kColor, kColors,
      static_cast<int>(std::size(kColors))},
@@ -292,6 +365,16 @@ constexpr Topic kTopics[] = {
      static_cast<int>(std::size(kZoo))},
     {"Vũ trụ", MATERIAL_SYMBOLS_EXPLORE, 0x283593, Picture::kImage, kSpace,
      static_cast<int>(std::size(kSpace))},
+    {"Chào hỏi", MATERIAL_SYMBOLS_CHAT_BUBBLE, 0x00897B, Picture::kIcon, kGreetings,
+     static_cast<int>(std::size(kGreetings))},
+    {"Câu thường dùng", MATERIAL_SYMBOLS_CHAT_BUBBLE, 0x5D4037, Picture::kIcon, kSentences,
+     static_cast<int>(std::size(kSentences))},
+    {"Thứ trong tuần", MATERIAL_SYMBOLS_CALENDAR_MONTH, 0x3949AB, Picture::kLetter, kDays,
+     static_cast<int>(std::size(kDays))},
+    {"Tháng", MATERIAL_SYMBOLS_CALENDAR_MONTH, 0x00838F, Picture::kLetter, kMonths,
+     static_cast<int>(std::size(kMonths))},
+    {"Thời gian", MATERIAL_SYMBOLS_SCHEDULE, 0x6A1B9A, Picture::kIcon, kTime,
+     static_cast<int>(std::size(kTime))},
 };
 
 }  // namespace

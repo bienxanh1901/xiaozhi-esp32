@@ -57,13 +57,15 @@ MAX_NAME = 31
 
 
 def clip_name(word):
-    """Must match ClipName() in main/apps/english_app.cc."""
-    return "en_" + word.replace(" ", "_") + ".ogg"
+    """Must match ClipName() in main/apps/english_app.cc: lower case, spaces as
+    underscores, punctuation dropped."""
+    return "en_" + re.sub(r"[^a-z_]", "", word.lower().replace(" ", "_")) + ".ogg"
 
 
 def read_words():
-    # Entries look like {"red", "màu đỏ", ...}: the first string is English.
-    words = re.findall(r'\{"([a-z ]+)",\s*"', WORDS.read_text(encoding="utf-8"))
+    # Entries look like {"red", "màu đỏ", ...} or {"Thank you!", "cảm ơn", ...}:
+    # the first string is English, spoken as written.
+    words = re.findall(r'\{"([A-Za-z\' ,.!?]+)",\s*"', WORDS.read_text(encoding="utf-8"))
     return list(dict.fromkeys(words))  # Unique, in order
 
 

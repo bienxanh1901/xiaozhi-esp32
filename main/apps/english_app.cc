@@ -1,6 +1,7 @@
 #include "english_app.h"
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -50,17 +51,27 @@ void PlaySound(std::string_view sound) {
     app.Schedule([&app, sound]() { app.PlaySound(sound); });
 }
 
-// The word's clip in the assets partition. Must match clip_name() in
-// scripts/gen_english_audio.py.
+// The word's clip in the assets partition: lower case, spaces as underscores,
+// punctuation dropped ("I'm fine." is en_im_fine.ogg). Must match clip_name()
+// in scripts/gen_english_audio.py.
 std::string ClipName(const char* word) {
     std::string name = "en_";
-    for (const char* c = word; *c != '\0'; ++c) name += *c == ' ' ? '_' : *c;
+    for (const char* c = word; *c != '\0'; ++c) {
+        if (*c == ' ')
+            name += '_';
+        else if (*c >= 'A' && *c <= 'Z')
+            name += static_cast<char>(*c - 'A' + 'a');
+        else if (*c >= 'a' && *c <= 'z')
+            name += *c;
+    }
     return name + ".ogg";
 }
 
 // The word's picture in the assets partition. Must match image_name() in
 // scripts/gen_english_images.py.
 constexpr int kImageSize = 88;
+// Longest answer shown in the large font; english_words_test checks the limit.
+constexpr size_t kLargeWordChars = 11;
 std::string ImageName(const char* word) {
     std::string name = "img_";
     for (const char* c = word; *c != '\0'; ++c) name += *c == ' ' ? '_' : *c;
@@ -170,7 +181,9 @@ public:
                 snprintf(text, sizeof(text), "%s", word.icon);
                 break;
             case Picture::kLetter:
-                text[0] = static_cast<char>(word.en[0] - 'a' + 'A');
+                text[0] = word.en[0] >= 'a' && word.en[0] <= 'z'
+                              ? static_cast<char>(word.en[0] - 'a' + 'A')
+                              : word.en[0];
                 break;
             case Picture::kImage:
                 break;
@@ -356,7 +369,9 @@ private:
             choices_[i] = MakeButton(quiz_, w, h, kSurface, [this, i]() { Answer(i); });
             lv_obj_set_pos(choices_[i], left, 6 + i * (h + gap));
             choice_labels_[i] = MakeText(choices_[i]);
-            SetWordFont(choice_labels_[i]);
+            lv_obj_set_width(choice_labels_[i], w - 8);
+            lv_obj_set_style_text_align(choice_labels_[i], LV_TEXT_ALIGN_CENTER, 0);
+            lv_label_set_long_mode(choice_labels_[i], LV_LABEL_LONG_MODE_WRAP);
             lv_obj_center(choice_labels_[i]);
         }
 
@@ -403,6 +418,9 @@ private:
         card_picture_->Show(card_);
         lv_label_set_text(card_word_, word.en);
         lv_label_set_text(card_meaning_, word.vi);
+        // A phrase can wrap onto more lines; keep the meaning below it.
+        lv_obj_update_layout(card_word_);
+        lv_obj_align_to(card_meaning_, card_word_, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 8);
         lv_label_set_text_fmt(info_, "%d/%d", card_ + 1, topic_.count);
         SayWord(word.en);
     }
@@ -423,7 +441,14 @@ private:
         lv_label_set_text(quiz_meaning_, topic_.words[asked].vi);
         for (int i = 0; i < Quiz::kChoices; ++i) {
             lv_obj_set_style_bg_color(choices_[i], lv_color_hex(kSurface), 0);
-            lv_label_set_text(choice_labels_[i], topic_.words[quiz_state_.Choice(i)].en);
+            const char* en = topic_.words[quiz_state_.Choice(i)].en;
+            // A word in the large font; a phrase in the smaller theme font,
+            // over two lines if need be.
+            if (strlen(en) <= kLargeWordChars)
+                SetWordFont(choice_labels_[i]);
+            else
+                lv_obj_remove_local_style_prop(choice_labels_[i], LV_STYLE_TEXT_FONT, 0);
+            lv_label_set_text(choice_labels_[i], en);
         }
         lv_label_set_text_fmt(info_, "%d/%d", quiz_state_.Question() + 1, Quiz::kQuestions);
     }
