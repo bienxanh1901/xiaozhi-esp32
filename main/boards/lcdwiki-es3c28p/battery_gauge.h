@@ -44,6 +44,7 @@ private:
     int trend_ring_[kTrendWindow] = {};
     int seconds_ = 0;
     int trend_count_ = 0;
+    int rise_mv_ = 1000;  // over the last five minutes; large until known
 
     bool usb_host_ = false;
     bool charging_ = false;

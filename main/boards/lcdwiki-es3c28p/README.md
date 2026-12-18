@@ -191,9 +191,14 @@ charge status is not wired to a GPIO, so `battery_gauge.*` works from the
 voltage on GPIO9 (a 200k/200k divider), sampled every second: charging is a
 USB connection to a computer, or the jump of 90 mV or more when a charger is
 plugged in or pulled, or a steady rise over five minutes. Charging lifts the
-reading above what the cell holds; the size of the plug-in jump is taken as
-that offset (120 mV until one is seen, then kept in NVS as
-battery/chg_offset) and taken off. The shown level moves
+reading above what the cell holds; the size of a plug or unplug jump is taken
+as that offset (120 mV until one is seen, then kept in NVS as
+battery/chg_off_cc) and taken off. That holds while the charger pushes its
+fixed current; near the top (4.10 V) it holds the voltage and the current and
+offset fade, so a jump seen up there is not learned (the board restarts when
+plugged into a computer, so most jumps are seen when it is unplugged, often
+near full). Once the reading is flat at the top for five minutes the level
+climbs to 100% over 20 minutes. The shown level moves
 1% at a time, up only while charging and down only otherwise. Each change is
 logged with the voltage. Without a battery fitted the reading follows the
 charger voltage.

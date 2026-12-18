@@ -22,8 +22,15 @@ constexpr Point kCurve[] = {
     {3750, 40},  {3710, 30}, {3660, 20}, {3580, 10}, {3400, 0},
 };
 
-constexpr int kFullMv = 4170;          // the charger holds the cell here at the end
-constexpr int kFullSeconds = 20 * 60;  // that long there and it is full
+// The charger works in two phases. At first it pushes a fixed current, and the
+// reading sits a fixed amount (the offset) above what the cell holds. Near the
+// top it holds the voltage instead and the current, and with it the offset,
+// fades away. So the offset is learned only from a jump below kTopMv, and
+// once the reading stops rising up there the level climbs to 100 over
+// kFullSeconds.
+constexpr int kTopMv = 4100;
+constexpr int kFlatMv = 10;            // risen less than this in five minutes: flat
+constexpr int kFullSeconds = 20 * 60;  // that long flat at the top and it is full
 constexpr int kLearnSeconds = 20;      // the jump has settled by then
 constexpr int kMinOffsetMv = 30;
 constexpr int kMaxOffsetMv = 300;
@@ -49,8 +56,12 @@ BatteryGauge::BatteryGauge(adc_unit_t unit, adc_channel_t channel, float divider
         cali_ = nullptr;
     }
     // The offset learned on an earlier run, so a restart does not lose it.
-    Settings settings("battery");
-    const int saved = settings.GetInt("chg_offset", 0);
+    // "chg_offset" was learned from any jump, also near full where it is too
+    // small; it is dropped for "chg_off_cc", learned below kTopMv only.
+    Settings settings("battery", true);
+    if (settings.GetInt("chg_offset", 0) != 0)
+        settings.EraseKey("chg_offset");
+    const int saved = settings.GetInt("chg_off_cc", 0);
     if (saved >= kMinOffsetMv && saved <= kMaxOffsetMv)
         charge_offset_mv_ = saved;
     ESP_LOGI(TAG, "Charge offset %d mV%s", charge_offset_mv_, saved ? " (saved)" : "");
@@ -146,6 +157,8 @@ void BatteryGauge::Sample() {
         int& slot = trend_ring_[(seconds_ / 10) % kTrendWindow];
         const int then = slot;
         slot = now;
+        if (trend_count_ >= kTrendWindow)
+            rise_mv_ = now - then;
         if (++trend_count_ > kTrendWindow && !usb_host_) {
             if (!charging_ && now - then >= kTrendUpMv)
                 SetCharging(true, then);
@@ -157,20 +170,29 @@ void BatteryGauge::Sample() {
     // The size of the jump is how much charging lifts the reading.
     if (learn_in_ > 0 && --learn_in_ == 0) {
         const int jump = charging_ ? now - learn_from_mv_ : learn_from_mv_ - now;
-        if (jump >= kMinOffsetMv && jump <= kMaxOffsetMv && jump != charge_offset_mv_) {
+        // The higher side of the jump is the reading while charging.
+        const int charging_mv = charging_ ? now : learn_from_mv_;
+        if (charging_mv >= kTopMv) {
+            ESP_LOGI(TAG, "Jump %d mV at %d mV, near full: not learned", jump, charging_mv);
+        } else if (jump >= kMinOffsetMv && jump <= kMaxOffsetMv && jump != charge_offset_mv_) {
             charge_offset_mv_ = jump;
             Settings settings("battery", true);
-            settings.SetInt("chg_offset", jump);
+            settings.SetInt("chg_off_cc", jump);
         }
-        ESP_LOGI(TAG, "Jump %d mV, charge offset %d mV", jump, charge_offset_mv_);
+        if (charging_mv < kTopMv)
+            ESP_LOGI(TAG, "Jump %d mV, charge offset %d mV", jump, charge_offset_mv_);
     }
 
     int target = LevelFor(now - (charging_ ? charge_offset_mv_ : 0));
-    if (charging_ && now >= kFullMv) {
-        if (++seconds_full_ >= kFullSeconds)
-            target = 100;
-    } else {
-        seconds_full_ = 0;
+    if (charging_ && now >= kTopMv && rise_mv_ < kFlatMv) {
+        if (seconds_full_ < kFullSeconds)
+            ++seconds_full_;
+        if (seconds_full_ == 1)
+            ESP_LOGI(TAG, "Topping off at %d mV", now);
+        // The offset fades as the current does: towards 100 over that time.
+        target += (100 - target) * seconds_full_ / kFullSeconds;
+    } else if (!charging_ || now < kTopMv - 30) {
+        seconds_full_ = 0;  // a dip or noise up there does not start it over
     }
     if (target > 100)
         target = 100;
