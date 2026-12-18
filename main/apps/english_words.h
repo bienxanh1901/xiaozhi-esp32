@@ -31,6 +31,8 @@ struct Topic {
     Picture picture;
     const Word* words;
     int count;
+    int first = 1;  // kNumber: the first word's number,
+    int step = 1;   // and the step between words
 };
 
 int TopicCount();
@@ -49,7 +51,11 @@ public:
     enum class Result { kIgnored, kWrong, kRight };
 
     // `word_count` is the topic's size, at least kChoices and at most kMaxWords.
-    void Start(int word_count, Random random);
+    // With `groups` (one per word), the words on the buttons are from different
+    // groups: for a game that shows pictures, words that look alike share a
+    // group. There must be at least kChoices groups (CountGroups()).
+    void Start(int word_count, Random random, const uint8_t* groups = nullptr);
+    static int CountGroups(const uint8_t* groups, int word_count);
     // After kRight the question stays answered (so it can be shown) until Next().
     Result Answer(int choice);
     // Moves on to the next question. Returns false when the round is over.
@@ -66,11 +72,65 @@ public:
 private:
     Random random_ = nullptr;
     int word_count_ = 0;
+    uint8_t groups_[kMaxWords] = {};
+    bool has_groups_ = false;
     int order_[kMaxWords] = {};
     int next_in_order_ = 0;
     int question_ = 0;
     int word_ = 0;
     int choices_[kChoices] = {};
+    bool tried_[kChoices] = {};
+    bool missed_ = false;
+    bool answered_ = false;
+    int score_ = 0;
+
+    void Ask();
+    void Shuffle();
+    bool SameGroup(int a, int b) const { return has_groups_ && groups_[a] == groups_[b]; }
+};
+
+// A round of spelling: show a word with one letter missing, pick the letter
+// from kChoices. Only single words of plain letters are asked (Fits()).
+class Spelling {
+public:
+    static constexpr int kChoices = 3;
+    static constexpr int kQuestions = 10;
+    static constexpr int kMinLength = 3;
+    static constexpr int kMaxLength = 11;
+    using Random = Quiz::Random;
+    using Result = Quiz::Result;
+
+    static bool Fits(const char* word);
+    static int CountFitting(const Word* words, int count);
+
+    // `words` must have at least one that fits. With `keep_first` the first
+    // letter is never the missing one (the picture shows it).
+    void Start(const Word* words, int count, bool keep_first, Random random);
+    Result Answer(int choice);
+    bool Next();
+
+    int Question() const { return question_; }
+    int Asked() const { return word_; }               // Index of the word asked
+    int Missing() const { return missing_; }          // Position of the missing letter
+    char Choice(int i) const { return choices_[i]; }  // In the word's case
+    bool Tried(int i) const { return tried_[i]; }
+    bool Answered() const { return answered_; }
+    int Score() const { return score_; }
+    bool IsOver() const { return question_ >= kQuestions; }
+
+private:
+    const Word* words_ = nullptr;
+    Random random_ = nullptr;
+    bool keep_first_ = false;
+    int fitting_[Quiz::kMaxWords] = {};
+    int fitting_count_ = 0;
+    int order_[Quiz::kMaxWords] = {};
+    int next_in_order_ = 0;
+    int question_ = 0;
+    int word_ = -1;
+    int missing_ = 0;
+    char choices_[kChoices] = {};
+    int answer_ = 0;
     bool tried_[kChoices] = {};
     bool missed_ = false;
     bool answered_ = false;

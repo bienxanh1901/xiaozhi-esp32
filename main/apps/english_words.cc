@@ -304,6 +304,96 @@ constexpr Word kTime[] = {
     {"birthday", "sinh nhật", 0, MATERIAL_SYMBOLS_STAR},
 };
 
+constexpr Word kOpposites[] = {
+    {"big", "to"},     {"small", "nhỏ"},        {"tall", "cao"},   {"short", "thấp"},
+    {"fast", "nhanh"}, {"slow", "chậm"},        {"old", "cũ"},     {"new", "mới"},
+    {"full", "đầy"},   {"empty", "trống rỗng"}, {"clean", "sạch"}, {"dirty", "bẩn"},
+    {"wet", "ướt"},    {"dry", "khô"},          {"heavy", "nặng"}, {"light", "nhẹ"},
+};
+
+constexpr Word kPositions[] = {
+    {"up", "lên trên", 0, MATERIAL_SYMBOLS_ARROW_UPWARD},
+    {"down", "xuống dưới", 0, MATERIAL_SYMBOLS_ARROW_DOWNWARD},
+    {"left", "bên trái", 0, MATERIAL_SYMBOLS_ARROW_BACK},
+    {"right", "bên phải", 0, MATERIAL_SYMBOLS_ARROW_FORWARD},
+    {"in", "ở trong"},
+    {"on", "ở trên"},
+    {"under", "ở dưới"},
+    {"behind", "phía sau"},
+    {"in front of", "phía trước"},
+    {"next to", "bên cạnh"},
+    {"between", "ở giữa"},
+    {"near", "gần"},
+    {"far", "xa"},
+};
+
+constexpr Word kQuestions[] = {
+    {"What is this?", "đây là gì?", 0, MATERIAL_SYMBOLS_HELP},
+    {"Who is that?", "kia là ai?", 0, MATERIAL_SYMBOLS_PERSON},
+    {"Where is it?", "nó ở đâu?", 0, MATERIAL_SYMBOLS_LOCATION_ON},
+    {"How old are you?", "bạn mấy tuổi?", 0, MATERIAL_SYMBOLS_STAR},
+    {"What color is it?", "nó màu gì?", 0, MATERIAL_SYMBOLS_BRIGHTNESS_6},
+    {"How many?", "bao nhiêu cái?", 0, MATERIAL_SYMBOLS_CALCULATE},
+    {"What time is it?", "mấy giờ rồi?", 0, MATERIAL_SYMBOLS_SCHEDULE},
+    {"Where are you?", "bạn ở đâu?", 0, MATERIAL_SYMBOLS_EXPLORE},
+    {"Are you OK?", "bạn ổn chứ?", 0, MATERIAL_SYMBOLS_CHECK_CIRCLE},
+    {"Do you like it?", "bạn có thích không?", 0, MATERIAL_SYMBOLS_FAVORITE},
+    {"Can you help me?", "bạn giúp mình nhé?", 0, MATERIAL_SYMBOLS_CONTACT_SUPPORT},
+    {"Why?", "tại sao?", 0, MATERIAL_SYMBOLS_INFO},
+};
+
+constexpr Word kTeens[] = {
+    {"eleven", "số mười một"},    {"twelve", "số mười hai"},   {"thirteen", "số mười ba"},
+    {"fourteen", "số mười bốn"},  {"fifteen", "số mười lăm"},  {"sixteen", "số mười sáu"},
+    {"seventeen", "số mười bảy"}, {"eighteen", "số mười tám"}, {"nineteen", "số mười chín"},
+    {"twenty", "số hai mươi"},
+};
+
+constexpr Word kTens[] = {
+    {"ten", "số mười"},         {"twenty", "số hai mươi"},
+    {"thirty", "số ba mươi"},   {"forty", "số bốn mươi"},
+    {"fifty", "số năm mươi"},   {"sixty", "số sáu mươi"},
+    {"seventy", "số bảy mươi"}, {"eighty", "số tám mươi"},
+    {"ninety", "số chín mươi"}, {"one hundred", "số một trăm"},
+};
+
+constexpr Word kKitchen[] = {
+    {"cup", "cái cốc"},   {"plate", "cái đĩa"},   {"bowl", "cái bát"},       {"spoon", "cái thìa"},
+    {"fork", "cái nĩa"},  {"knife", "con dao"},   {"chopsticks", "đôi đũa"}, {"pot", "cái nồi"},
+    {"pan", "cái chảo"},  {"bottle", "cái chai"}, {"glass", "cái ly"},       {"fridge", "tủ lạnh"},
+    {"stove", "bếp nấu"}, {"table", "cái bàn"},
+};
+
+constexpr Word kPersonality[] = {
+    {"kind", "tốt bụng"},     {"smart", "thông minh"},    {"brave", "dũng cảm"},
+    {"funny", "vui tính"},    {"shy", "nhút nhát"},       {"friendly", "thân thiện"},
+    {"lazy", "lười biếng"},   {"strong", "khỏe mạnh"},    {"polite", "lễ phép"},
+    {"honest", "trung thực"}, {"helpful", "hay giúp đỡ"}, {"cute", "dễ thương"},
+};
+
+constexpr Word kClassroom[] = {
+    {"Open your book.", "mở sách ra", 0, MATERIAL_SYMBOLS_EDIT_SQUARE},
+    {"Close your book.", "gấp sách lại", 0, MATERIAL_SYMBOLS_CLOSE},
+    {"Raise your hand.", "giơ tay lên", 0, MATERIAL_SYMBOLS_ARROW_UPWARD},
+    {"Listen carefully.", "nghe kỹ nhé", 0, MATERIAL_SYMBOLS_HEADPHONES},
+    {"Repeat after me.", "nhắc lại theo cô", 0, MATERIAL_SYMBOLS_REPEAT},
+    {"Line up!", "xếp hàng nào", 0, MATERIAL_SYMBOLS_PERSON},
+    {"Good job!", "làm tốt lắm", 0, MATERIAL_SYMBOLS_STAR},
+    {"Clap your hands.", "vỗ tay nào", 0, MATERIAL_SYMBOLS_MUSIC_NOTE},
+    {"Look at me.", "nhìn cô này", 0, MATERIAL_SYMBOLS_SEARCH},
+    {"Don't run!", "đừng chạy", 0, MATERIAL_SYMBOLS_WARNING},
+    {"Turn around.", "quay lại nào", 0, MATERIAL_SYMBOLS_REFRESH},
+    {"Sit down.", "ngồi xuống", 0, MATERIAL_SYMBOLS_ARROW_DOWNWARD},
+};
+
+constexpr Word kAlphabet[] = {
+    {"A", "chữ A"}, {"B", "chữ B"}, {"C", "chữ C"}, {"D", "chữ D"}, {"E", "chữ E"}, {"F", "chữ F"},
+    {"G", "chữ G"}, {"H", "chữ H"}, {"I", "chữ I"}, {"J", "chữ J"}, {"K", "chữ K"}, {"L", "chữ L"},
+    {"M", "chữ M"}, {"N", "chữ N"}, {"O", "chữ O"}, {"P", "chữ P"}, {"Q", "chữ Q"}, {"R", "chữ R"},
+    {"S", "chữ S"}, {"T", "chữ T"}, {"U", "chữ U"}, {"V", "chữ V"}, {"W", "chữ W"}, {"X", "chữ X"},
+    {"Y", "chữ Y"}, {"Z", "chữ Z"},
+};
+
 constexpr Topic kTopics[] = {
     {"Màu sắc", MATERIAL_SYMBOLS_BRIGHTNESS_6, 0xC62828, Picture::kColor, kColors,
      static_cast<int>(std::size(kColors))},
@@ -375,6 +465,24 @@ constexpr Topic kTopics[] = {
      static_cast<int>(std::size(kMonths))},
     {"Thời gian", MATERIAL_SYMBOLS_SCHEDULE, 0x6A1B9A, Picture::kIcon, kTime,
      static_cast<int>(std::size(kTime))},
+    {"Bảng chữ cái", MATERIAL_SYMBOLS_EDIT_SQUARE, 0x1565C0, Picture::kLetter, kAlphabet,
+     static_cast<int>(std::size(kAlphabet))},
+    {"Số 11 đến 20", MATERIAL_SYMBOLS_CALCULATE, 0x0D47A1, Picture::kNumber, kTeens,
+     static_cast<int>(std::size(kTeens)), 11},
+    {"Số tròn chục", MATERIAL_SYMBOLS_CALCULATE, 0x00695C, Picture::kNumber, kTens,
+     static_cast<int>(std::size(kTens)), 10, 10},
+    {"Trái nghĩa", MATERIAL_SYMBOLS_REPEAT, 0xEF6C00, Picture::kLetter, kOpposites,
+     static_cast<int>(std::size(kOpposites))},
+    {"Vị trí", MATERIAL_SYMBOLS_LOCATION_ON, 0x2E7D32, Picture::kImage, kPositions,
+     static_cast<int>(std::size(kPositions))},
+    {"Câu hỏi", MATERIAL_SYMBOLS_HELP, 0xAD1457, Picture::kIcon, kQuestions,
+     static_cast<int>(std::size(kQuestions))},
+    {"Trong lớp học", MATERIAL_SYMBOLS_EDIT_SQUARE, 0x4527A0, Picture::kIcon, kClassroom,
+     static_cast<int>(std::size(kClassroom))},
+    {"Nhà bếp", MATERIAL_SYMBOLS_HOME, 0x8D6E63, Picture::kLetter, kKitchen,
+     static_cast<int>(std::size(kKitchen))},
+    {"Tính cách", MATERIAL_SYMBOLS_PERSON, 0xC2185B, Picture::kLetter, kPersonality,
+     static_cast<int>(std::size(kPersonality))},
 };
 
 }  // namespace
@@ -383,9 +491,24 @@ int TopicCount() { return static_cast<int>(std::size(kTopics)); }
 
 const Topic& GetTopic(int index) { return kTopics[index]; }
 
-void Quiz::Start(int word_count, Random random) {
+int Quiz::CountGroups(const uint8_t* groups, int word_count) {
+    int count = 0;
+    for (int i = 0; i < word_count && i < kMaxWords; ++i) {
+        bool seen = false;
+        for (int j = 0; j < i && !seen; ++j)
+            seen = groups[j] == groups[i];
+        if (!seen)
+            ++count;
+    }
+    return count;
+}
+
+void Quiz::Start(int word_count, Random random, const uint8_t* groups) {
     random_ = random;
     word_count_ = word_count < kChoices ? kChoices : word_count > kMaxWords ? kMaxWords : word_count;
+    has_groups_ = groups != nullptr && CountGroups(groups, word_count_) >= kChoices;
+    for (int i = 0; i < word_count_ && has_groups_; ++i)
+        groups_[i] = groups[i];
     question_ = 0;
     score_ = 0;
     Shuffle();
@@ -423,8 +546,10 @@ void Quiz::Ask() {
         bool taken;
         do {
             pick = random_() % word_count_;
-            taken = pick == word_;
-            for (int j = 0; j < i; ++j) taken = taken || choices_[j] == pick;
+            taken = pick == word_ || SameGroup(pick, word_);
+            for (int j = 0; j < i; ++j) {
+                taken = taken || choices_[j] == pick || SameGroup(choices_[j], pick);
+            }
         } while (taken);
         choices_[i] = pick;
     }
@@ -448,6 +573,122 @@ bool Quiz::Next() {
     if (IsOver() || !answered_) return false;
     ++question_;
     if (IsOver()) return false;
+    Ask();
+    return true;
+}
+
+namespace {
+
+char Lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
+bool IsUpper(char c) { return c >= 'A' && c <= 'Z'; }
+
+}  // namespace
+
+bool Spelling::Fits(const char* word) {
+    int length = 0;
+    for (const char* c = word; *c != '\0'; ++c, ++length) {
+        const char l = Lower(*c);
+        if (l < 'a' || l > 'z')
+            return false;
+    }
+    return length >= kMinLength && length <= kMaxLength;
+}
+
+int Spelling::CountFitting(const Word* words, int count) {
+    int fitting = 0;
+    for (int i = 0; i < count; ++i)
+        fitting += Fits(words[i].en) ? 1 : 0;
+    return fitting;
+}
+
+void Spelling::Start(const Word* words, int count, bool keep_first, Random random) {
+    words_ = words;
+    random_ = random;
+    keep_first_ = keep_first;
+    fitting_count_ = 0;
+    for (int i = 0; i < count && fitting_count_ < Quiz::kMaxWords; ++i) {
+        if (Fits(words[i].en))
+            fitting_[fitting_count_++] = i;
+    }
+    question_ = 0;
+    score_ = 0;
+    word_ = -1;
+    Shuffle();
+    Ask();
+}
+
+void Spelling::Shuffle() {
+    for (int i = 0; i < fitting_count_; ++i)
+        order_[i] = fitting_[i];
+    for (int i = fitting_count_ - 1; i > 0; --i) {
+        std::swap(order_[i], order_[random_() % (i + 1)]);
+    }
+    // Not the same word twice in a row across a reshuffle.
+    if (fitting_count_ > 1 && order_[0] == word_)
+        std::swap(order_[0], order_[fitting_count_ - 1]);
+    next_in_order_ = 0;
+}
+
+void Spelling::Ask() {
+    if (fitting_count_ == 0) {
+        question_ = kQuestions;  // Nothing to ask
+        return;
+    }
+    if (next_in_order_ >= fitting_count_)
+        Shuffle();
+    word_ = order_[next_in_order_++];
+    missed_ = false;
+    answered_ = false;
+
+    const char* en = words_[word_].en;
+    int length = 0;
+    while (en[length] != '\0')
+        ++length;
+    const int from = keep_first_ ? 1 : 0;
+    missing_ = from + static_cast<int>(random_() % (length - from));
+    const char letter = en[missing_];
+    const bool upper = IsUpper(letter);
+
+    answer_ = random_() % kChoices;
+    for (int i = 0; i < kChoices; ++i) {
+        tried_[i] = false;
+        if (i == answer_) {
+            choices_[i] = letter;
+            continue;
+        }
+        char pick;
+        bool taken;
+        do {
+            pick = static_cast<char>('a' + random_() % 26);
+            taken = pick == Lower(letter);
+            for (int j = 0; j < i; ++j)
+                taken = taken || Lower(choices_[j]) == pick;
+        } while (taken);
+        choices_[i] = upper ? static_cast<char>(pick - 'a' + 'A') : pick;
+    }
+}
+
+Spelling::Result Spelling::Answer(int choice) {
+    if (IsOver() || answered_ || choice < 0 || choice >= kChoices || tried_[choice]) {
+        return Result::kIgnored;
+    }
+    tried_[choice] = true;
+    if (choice != answer_) {
+        missed_ = true;
+        return Result::kWrong;
+    }
+    if (!missed_)
+        ++score_;
+    answered_ = true;
+    return Result::kRight;
+}
+
+bool Spelling::Next() {
+    if (IsOver() || !answered_)
+        return false;
+    ++question_;
+    if (IsOver())
+        return false;
     Ask();
     return true;
 }

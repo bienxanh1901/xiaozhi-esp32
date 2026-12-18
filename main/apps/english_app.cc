@@ -1,5 +1,6 @@
 #include "english_app.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -136,11 +137,11 @@ void Enlarge(lv_obj_t* label, int percent) {
 // A round picture of a word: a color swatch, a digit, an icon or a letter.
 class WordPicture {
 public:
-    WordPicture(lv_obj_t* parent, const Topic& topic)
+    WordPicture(lv_obj_t* parent, const Topic& topic, int size = kPicture)
         : topic_(topic), image_dscs_(topic.count, lv_image_dsc_t{}) {
         circle_ = lv_obj_create(parent);
         PlainBox(circle_);
-        lv_obj_set_size(circle_, kPicture, kPicture);
+        lv_obj_set_size(circle_, size, size);
         lv_obj_set_style_radius(circle_, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_border_color(circle_, lv_color_hex(0x546E7A), 0);
 
@@ -155,42 +156,54 @@ public:
 
     lv_obj_t* obj() const { return circle_; }
 
+    // How the word is pictured: the topic's way, or for a missing picture
+    // (assets without the pictures) the icon, or else the letter.
+    Picture Resolve(int index) {
+        if (topic_.picture != Picture::kImage)
+            return topic_.picture;
+        if (LoadPicture(topic_.words[index].en, image_dscs_[index]))
+            return Picture::kImage;
+        return topic_.words[index].icon != nullptr ? Picture::kIcon : Picture::kLetter;
+    }
+
+    // What the picture shows, as text: words with the same look the same.
+    std::string Look(int index) {
+        const Picture picture = Resolve(index);
+        char text[12] = "";
+        Text(index, picture, text, sizeof(text));
+        switch (picture) {
+            case Picture::kColor:
+                return "c" + std::to_string(topic_.words[index].color);
+            case Picture::kImage:
+                return std::string("p") + topic_.words[index].en;
+            default:
+                return std::string("t") + text;
+        }
+    }
+
+    // Outlines the picture, to mark a pick right or wrong; Show() clears it.
+    void Mark(uint32_t color) {
+        lv_obj_set_style_border_color(circle_, lv_color_hex(color), 0);
+        lv_obj_set_style_border_width(circle_, 5, 0);
+    }
+
     void Show(int index) {
         const Word& word = topic_.words[index];
         char text[12] = "";
         uint32_t fill = topic_.color;
-        bool show_image = false;
-        Picture picture = topic_.picture;
-        if (picture == Picture::kImage) {
-            show_image = LoadImage(index);
-            if (show_image) {
-                fill = kImageBackground;  // Emoji colors read best on a light disc
-            } else {
-                // Assets without the pictures: the icon, or else the letter.
-                picture = word.icon != nullptr ? Picture::kIcon : Picture::kLetter;
-            }
+        const Picture picture = Resolve(index);
+        const bool show_image = picture == Picture::kImage;
+        if (show_image) {
+            lv_image_set_src(image_, &image_dscs_[index]);
+            fill = kImageBackground;  // Emoji colors read best on a light disc
+        } else if (picture == Picture::kColor) {
+            fill = word.color;
         }
-        switch (picture) {
-            case Picture::kColor:
-                fill = word.color;
-                break;
-            case Picture::kNumber:
-                snprintf(text, sizeof(text), "%d", index + 1);
-                break;
-            case Picture::kIcon:
-                snprintf(text, sizeof(text), "%s", word.icon);
-                break;
-            case Picture::kLetter:
-                text[0] = word.en[0] >= 'a' && word.en[0] <= 'z'
-                              ? static_cast<char>(word.en[0] - 'a' + 'A')
-                              : word.en[0];
-                break;
-            case Picture::kImage:
-                break;
-        }
+        Text(index, picture, text, sizeof(text));
         SetGlyphStyle(picture);
         lv_obj_set_style_bg_color(circle_, lv_color_hex(fill), 0);
         // A dark swatch on the dark background needs an outline.
+        lv_obj_set_style_border_color(circle_, lv_color_hex(0x546E7A), 0);
         lv_obj_set_style_border_width(circle_, picture == Picture::kColor ? 3 : 0, 0);
         lv_label_set_text(glyph_, text);
         if (show_image) {
@@ -211,14 +224,27 @@ private:
     std::vector<lv_image_dsc_t> image_dscs_;
     Picture glyph_style_ = Picture::kColor;  // Plain text
 
-    // Points the image at the word's picture in the memory-mapped assets.
-    // One descriptor per word: LVGL caches decoded images by descriptor address,
-    // so a reused descriptor could show the previous picture.
-    bool LoadImage(int index) {
-        lv_image_dsc_t& dsc = image_dscs_[index];
-        if (!LoadPicture(topic_.words[index].en, dsc)) return false;
-        lv_image_set_src(image_, &dsc);
-        return true;
+    // One image descriptor per word: LVGL caches decoded images by descriptor
+    // address, so a reused descriptor could show the previous picture.
+
+    void Text(int index, Picture picture, char* text, size_t size) const {
+        const Word& word = topic_.words[index];
+        switch (picture) {
+            case Picture::kNumber:
+                snprintf(text, size, "%d", topic_.first + index * topic_.step);
+                break;
+            case Picture::kIcon:
+                snprintf(text, size, "%s", word.icon);
+                break;
+            case Picture::kLetter:
+                text[0] = word.en[0] >= 'a' && word.en[0] <= 'z'
+                              ? static_cast<char>(word.en[0] - 'a' + 'A')
+                              : word.en[0];
+                text[1] = '\0';
+                break;
+            default:
+                break;
+        }
     }
 
     void SetGlyphStyle(Picture picture) {
@@ -240,7 +266,9 @@ private:
 
 }  // namespace
 
-// One open topic: word cards, and the quiz over the same words.
+// One open topic: word cards, and games over the same words: the quiz (pick
+// the English word), listening (hear the word, pick its picture) and spelling
+// (pick the missing letter).
 class EnglishView {
 public:
     EnglishView(lv_obj_t* parent, const Topic& topic, std::function<void()> on_back,
@@ -259,6 +287,10 @@ public:
 
         BuildCards();
         BuildQuiz();
+        BuildListen();
+        BuildSpell();
+        BuildGames();  // After the games, to know which this topic can play
+        BuildResult();
         ShowCards();
     }
 
@@ -268,13 +300,18 @@ public:
     }
 
 private:
+    enum class Mode { kCards, kGames, kQuiz, kListen, kSpell };
+
     const Topic& topic_;
     std::function<void()> on_back_;
     std::function<void()> on_talk_;
     lv_obj_t* root_ = nullptr;
     lv_obj_t* title_ = nullptr;
     lv_obj_t* info_ = nullptr;
+    lv_obj_t* result_ = nullptr;  // A round's score, over the game
     lv_timer_t* timer_ = nullptr;
+    void (EnglishView::*after_)() = nullptr;  // What the timer runs
+    Mode mode_ = Mode::kCards;
 
     // Cards
     lv_obj_t* cards_ = nullptr;
@@ -283,14 +320,35 @@ private:
     lv_obj_t* card_meaning_ = nullptr;
     int card_ = 0;
 
-    // Quiz
+    // The list of games
+    lv_obj_t* games_ = nullptr;
+
+    // Quiz: the picture and meaning, pick the English word.
     lv_obj_t* quiz_ = nullptr;
     std::unique_ptr<WordPicture> quiz_picture_;
     lv_obj_t* quiz_meaning_ = nullptr;
     lv_obj_t* choices_[Quiz::kChoices] = {};
     lv_obj_t* choice_labels_[Quiz::kChoices] = {};
-    lv_obj_t* result_ = nullptr;
     Quiz quiz_state_;
+
+    // Listening: hear the word, pick its picture.
+    static constexpr int kListenPicture = 92;
+    lv_obj_t* listen_ = nullptr;
+    std::unique_ptr<WordPicture> listen_pictures_[Quiz::kChoices];
+    uint8_t look_groups_[Quiz::kMaxWords] = {};  // Words that look alike
+    bool can_listen_ = false;
+    Quiz listen_state_;
+
+    // Spelling: the picture, meaning and word, pick the missing letter.
+    lv_obj_t* spell_ = nullptr;
+    std::unique_ptr<WordPicture> spell_picture_;
+    lv_obj_t* spell_meaning_ = nullptr;
+    lv_obj_t* spell_word_ = nullptr;
+    lv_obj_t* letters_[english::Spelling::kChoices] = {};
+    lv_obj_t* letter_labels_[english::Spelling::kChoices] = {};
+    bool can_spell_ = false;
+    bool keep_first_ = false;  // A picture shows the first letter
+    english::Spelling spell_state_;
 
     lv_obj_t* MakePanel() {
         lv_obj_t* panel = lv_obj_create(root_);
@@ -298,6 +356,7 @@ private:
         lv_obj_set_size(panel, lv_pct(100), LV_VER_RES - kTopBar);
         lv_obj_set_style_bg_opa(panel, LV_OPA_TRANSP, 0);
         lv_obj_align(panel, LV_ALIGN_BOTTOM_MID, 0, 0);
+        lv_obj_add_flag(panel, LV_OBJ_FLAG_HIDDEN);
         return panel;
     }
 
@@ -310,6 +369,15 @@ private:
         lv_obj_set_style_bg_color(button, lv_color_hex(color), 0);
         BindClick(button, std::move(fn));
         return button;
+    }
+
+    lv_obj_t* MakeMeaning(lv_obj_t* parent, lv_obj_t* picture) {
+        lv_obj_t* meaning = MakeText(parent, "", kMutedText);
+        lv_obj_set_width(meaning, kPicture + 16);
+        lv_obj_set_style_text_align(meaning, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(meaning, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_align_to(meaning, picture, LV_ALIGN_OUT_BOTTOM_MID, 0, 6);
+        return meaning;
     }
 
     void BuildCards() {
@@ -333,7 +401,7 @@ private:
         lv_label_set_long_mode(card_meaning_, LV_LABEL_LONG_MODE_WRAP);
         lv_obj_align_to(card_meaning_, card_word_, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 8);
 
-        // Previous, talk, quiz, next.
+        // Previous, talk, games, next.
         lv_obj_t* row = lv_obj_create(cards_);
         PlainBox(row);
         lv_obj_set_size(row, lv_pct(100), kButtonRow);
@@ -345,28 +413,44 @@ private:
         MakeIconButton(row, MATERIAL_SYMBOLS_KEYBOARD_ARROW_LEFT, 64, kButtonRow,
                        [this]() { ShowCard(card_ - 1); });
         MakeIconButton(row, MATERIAL_SYMBOLS_MIC, 64, kButtonRow, [this]() { on_talk_(); });
-        lv_obj_t* quiz = MakeButton(row, 84, kButtonRow, kAccent, [this]() { StartQuiz(); });
-        lv_obj_center(MakeIconLabel(quiz, MATERIAL_SYMBOLS_HELP));
+        lv_obj_t* games = MakeButton(row, 84, kButtonRow, kAccent, [this]() { ShowGames(); });
+        lv_obj_center(MakeIconLabel(games, MATERIAL_SYMBOLS_SPORTS_ESPORTS));
         MakeIconButton(row, MATERIAL_SYMBOLS_KEYBOARD_ARROW_RIGHT, 64, kButtonRow,
                        [this]() { ShowCard(card_ + 1); });
     }
 
+    void BuildGames() {
+        games_ = MakePanel();
+        lv_obj_set_flex_flow(games_, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(games_, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
+                              LV_FLEX_ALIGN_CENTER);
+        AddGame(MATERIAL_SYMBOLS_HELP, "Đố vui: chọn từ", 0x6A1B9A, [this]() { StartQuiz(); });
+        if (can_listen_) {
+            AddGame(MATERIAL_SYMBOLS_HEADPHONES, "Nghe và chọn hình", 0x00838F,
+                    [this]() { StartListen(); });
+        }
+        if (can_spell_) {
+            AddGame(MATERIAL_SYMBOLS_EDIT_SQUARE, "Điền chữ còn thiếu", 0xEF6C00,
+                    [this]() { StartSpell(); });
+        }
+    }
+
+    void AddGame(const char* icon, const char* name, uint32_t color, std::function<void()> fn) {
+        lv_obj_t* button = MakeButton(games_, 280, 50, color, std::move(fn));
+        lv_obj_align(MakeIconLabel(button, icon), LV_ALIGN_LEFT_MID, 14, 0);
+        lv_obj_align(MakeText(button, name), LV_ALIGN_LEFT_MID, 56, 0);
+    }
+
     void BuildQuiz() {
         quiz_ = MakePanel();
-        lv_obj_add_flag(quiz_, LV_OBJ_FLAG_HIDDEN);
-
         quiz_picture_ = std::make_unique<WordPicture>(quiz_, topic_);
         lv_obj_align(quiz_picture_->obj(), LV_ALIGN_TOP_LEFT, 12, 12);
-        quiz_meaning_ = MakeText(quiz_, "", kMutedText);
-        lv_obj_set_width(quiz_meaning_, kPicture + 16);
-        lv_obj_set_style_text_align(quiz_meaning_, LV_TEXT_ALIGN_CENTER, 0);
-        lv_label_set_long_mode(quiz_meaning_, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_align_to(quiz_meaning_, quiz_picture_->obj(), LV_ALIGN_OUT_BOTTOM_MID, 0, 6);
+        quiz_meaning_ = MakeMeaning(quiz_, quiz_picture_->obj());
 
         // The answers stacked on the right: long words fit, and big targets.
         const int left = 12 + kPicture + 16, w = LV_HOR_RES - left - 10, h = 52, gap = 6;
         for (int i = 0; i < Quiz::kChoices; ++i) {
-            choices_[i] = MakeButton(quiz_, w, h, kSurface, [this, i]() { Answer(i); });
+            choices_[i] = MakeButton(quiz_, w, h, kSurface, [this, i]() { QuizAnswer(i); });
             lv_obj_set_pos(choices_[i], left, 6 + i * (h + gap));
             choice_labels_[i] = MakeText(choices_[i]);
             lv_obj_set_width(choice_labels_[i], w - 8);
@@ -374,9 +458,73 @@ private:
             lv_label_set_long_mode(choice_labels_[i], LV_LABEL_LONG_MODE_WRAP);
             lv_obj_center(choice_labels_[i]);
         }
+    }
 
-        // The round's result, over the quiz; tap to play again.
-        result_ = MakeText(quiz_);
+    void BuildListen() {
+        listen_ = MakePanel();
+        const int gap = (LV_HOR_RES - Quiz::kChoices * kListenPicture) / (Quiz::kChoices + 1);
+        for (int i = 0; i < Quiz::kChoices; ++i) {
+            listen_pictures_[i] = std::make_unique<WordPicture>(listen_, topic_, kListenPicture);
+            lv_obj_t* picture = listen_pictures_[i]->obj();
+            lv_obj_set_pos(picture, gap + i * (kListenPicture + gap), 14);
+            lv_obj_add_flag(picture, LV_OBJ_FLAG_CLICKABLE);
+            BindClick(picture, [this, i]() { ListenAnswer(i); });
+        }
+        // Hear the word again.
+        lv_obj_t* again =
+            MakeIconButton(listen_, MATERIAL_SYMBOLS_VOLUME_UP, 140, kButtonRow,
+                           [this]() { SayWord(topic_.words[listen_state_.Asked()].en); });
+        lv_obj_align(again, LV_ALIGN_BOTTOM_MID, 0, -10);
+
+        // The game needs the clips, and pictures that tell the words apart.
+        void* data = nullptr;
+        size_t size = 0;
+        if (!Assets::GetInstance().GetAssetData(ClipName(topic_.words[0].en), data, size))
+            return;
+        std::vector<std::string> looks;
+        const int count = std::min(topic_.count, Quiz::kMaxWords);
+        for (int i = 0; i < count; ++i) {
+            const std::string look = listen_pictures_[0]->Look(i);
+            auto it = std::find(looks.begin(), looks.end(), look);
+            look_groups_[i] = static_cast<uint8_t>(it - looks.begin());
+            if (it == looks.end())
+                looks.push_back(look);
+        }
+        can_listen_ = Quiz::CountGroups(look_groups_, count) >= Quiz::kChoices;
+    }
+
+    void BuildSpell() {
+        spell_ = MakePanel();
+        spell_picture_ = std::make_unique<WordPicture>(spell_, topic_);
+        lv_obj_align(spell_picture_->obj(), LV_ALIGN_TOP_LEFT, 12, 12);
+        spell_meaning_ = MakeMeaning(spell_, spell_picture_->obj());
+
+        const int left = 12 + kPicture + 16, w = LV_HOR_RES - left - 10;
+        spell_word_ = MakeText(spell_);
+        SetWordFont(spell_word_);
+        lv_obj_set_width(spell_word_, w);
+        lv_obj_set_style_text_align(spell_word_, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(spell_word_, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_pos(spell_word_, left, 22);
+
+        const int size = 56, gap = (w - english::Spelling::kChoices * size) / 2;
+        for (int i = 0; i < english::Spelling::kChoices; ++i) {
+            letters_[i] = MakeButton(spell_, size, 64, kSurface, [this, i]() { SpellAnswer(i); });
+            lv_obj_set_pos(letters_[i], left + i * (size + gap), 104);
+            letter_labels_[i] = MakeText(letters_[i]);
+            SetWordFont(letter_labels_[i]);
+            lv_obj_center(letter_labels_[i]);
+        }
+
+        can_spell_ = english::Spelling::CountFitting(topic_.words, topic_.count) >= 3;
+        for (int i = 0; i < topic_.count && !keep_first_; ++i) {
+            keep_first_ = spell_picture_->Resolve(i) == Picture::kLetter;
+        }
+    }
+
+    // A round's result, over the game; tap to play again.
+    void BuildResult() {
+        result_ = MakeText(root_);
         lv_obj_set_width(result_, 280);
         lv_obj_set_style_text_align(result_, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_bg_color(result_, lv_color_hex(kRightColor), 0);
@@ -385,15 +533,21 @@ private:
         lv_obj_set_style_radius(result_, 12, 0);
         lv_obj_add_flag(result_, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_flag(result_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_center(result_);
-        BindClick(result_, [this]() { StartQuiz(); });
+        lv_obj_align(result_, LV_ALIGN_CENTER, 0, kTopBar / 2);
+        BindClick(result_, [this]() { Restart(); });
     }
 
     void Back() {
-        if (!lv_obj_has_flag(quiz_, LV_OBJ_FLAG_HIDDEN)) {
-            ShowCards();  // From the quiz back to the cards
-        } else {
-            on_back_();
+        switch (mode_) {
+            case Mode::kCards:
+                on_back_();
+                return;
+            case Mode::kGames:
+                ShowCards();
+                return;
+            default:
+                ShowGames();  // From a game back to the list
+                return;
         }
     }
 
@@ -404,13 +558,45 @@ private:
         }
     }
 
-    void ShowCards() {
+    // Runs `next` once, after the word just found has been heard.
+    void After(void (EnglishView::*next)()) {
         StopTimer();
-        lv_obj_add_flag(quiz_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_remove_flag(cards_, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(title_, topic_.name);
+        after_ = next;
+        timer_ = lv_timer_create(
+            [](lv_timer_t* t) {
+                auto* self = static_cast<EnglishView*>(lv_timer_get_user_data(t));
+                self->timer_ = nullptr;  // One-shot: LVGL deletes it after this call
+                (self->*(self->after_))();
+            },
+            kNextQuestionMs, this);
+        lv_timer_set_repeat_count(timer_, 1);
+    }
+
+    void Show(Mode mode, const char* title) {
+        StopTimer();
+        mode_ = mode;
+        lv_obj_add_flag(result_, LV_OBJ_FLAG_HIDDEN);
+        const std::pair<Mode, lv_obj_t*> panels[] = {{Mode::kCards, cards_},
+                                                     {Mode::kGames, games_},
+                                                     {Mode::kQuiz, quiz_},
+                                                     {Mode::kListen, listen_},
+                                                     {Mode::kSpell, spell_}};
+        for (const auto& [m, panel] : panels) {
+            if (m == mode)
+                lv_obj_remove_flag(panel, LV_OBJ_FLAG_HIDDEN);
+            else
+                lv_obj_add_flag(panel, LV_OBJ_FLAG_HIDDEN);
+        }
+        lv_label_set_text(title_, title);
+        lv_label_set_text(info_, "");
+    }
+
+    void ShowCards() {
+        Show(Mode::kCards, topic_.name);
         ShowCard(card_);
     }
+
+    void ShowGames() { Show(Mode::kGames, "Trò chơi"); }
 
     void ShowCard(int index) {
         card_ = (index + topic_.count) % topic_.count;
@@ -425,12 +611,37 @@ private:
         SayWord(word.en);
     }
 
+    void Restart() {
+        switch (mode_) {
+            case Mode::kQuiz:
+                StartQuiz();
+                return;
+            case Mode::kListen:
+                StartListen();
+                return;
+            case Mode::kSpell:
+                StartSpell();
+                return;
+            default:
+                return;
+        }
+    }
+
+    void ShowResult(int score, int questions) {
+        const char* praise = score == questions            ? "Xuất sắc!"
+                             : score * 10 >= questions * 7 ? "Giỏi lắm!"
+                                                           : "Cố lên nhé!";
+        lv_label_set_text_fmt(result_, "%s\n%d/%d\nChạm để chơi lại", praise, score, questions);
+        lv_obj_remove_flag(result_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(result_);
+        lv_label_set_text_fmt(info_, "%d/%d", score, questions);
+        PlaySound(Lang::Sounds::OGG_SUCCESS);
+    }
+
+    // Quiz
+
     void StartQuiz() {
-        StopTimer();
-        lv_obj_add_flag(cards_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_remove_flag(quiz_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(result_, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(title_, "Đố vui");
+        Show(Mode::kQuiz, "Đố vui");
         quiz_state_.Start(topic_.count, HardwareRandom);
         ShowQuestion();
     }
@@ -453,7 +664,7 @@ private:
         lv_label_set_text_fmt(info_, "%d/%d", quiz_state_.Question() + 1, Quiz::kQuestions);
     }
 
-    void Answer(int choice) {
+    void QuizAnswer(int choice) {
         switch (quiz_state_.Answer(choice)) {
             case Quiz::Result::kIgnored:
                 return;
@@ -465,32 +676,108 @@ private:
                 lv_obj_set_style_bg_color(choices_[choice], lv_color_hex(kRightColor), 0);
                 // Hear the word just found (instead of the success chime).
                 SayWord(topic_.words[quiz_state_.Asked()].en);
-                timer_ = lv_timer_create(
-                    [](lv_timer_t* t) {
-                        auto* self = static_cast<EnglishView*>(lv_timer_get_user_data(t));
-                        self->timer_ = nullptr;  // One-shot: LVGL deletes it after this call
-                        self->NextQuestion();
-                    },
-                    kNextQuestionMs, this);
-                lv_timer_set_repeat_count(timer_, 1);
+                After(&EnglishView::NextQuestion);
                 return;
         }
     }
 
     void NextQuestion() {
-        if (quiz_state_.Next()) {
+        if (quiz_state_.Next())
             ShowQuestion();
-            return;
+        else
+            ShowResult(quiz_state_.Score(), Quiz::kQuestions);
+    }
+
+    // Listening
+
+    void StartListen() {
+        Show(Mode::kListen, "Nghe và chọn");
+        listen_state_.Start(topic_.count, HardwareRandom, look_groups_);
+        ShowListen();
+    }
+
+    void ShowListen() {
+        for (int i = 0; i < Quiz::kChoices; ++i) {
+            listen_pictures_[i]->Show(listen_state_.Choice(i));
         }
-        const int score = quiz_state_.Score();
-        const char* praise = score == Quiz::kQuestions     ? "Xuất sắc!"
-                             : score * 10 >= Quiz::kQuestions * 7 ? "Giỏi lắm!"
-                                                                  : "Cố lên nhé!";
-        lv_label_set_text_fmt(result_, "%s\n%d/%d\nChạm để chơi lại", praise, score,
-                              Quiz::kQuestions);
-        lv_obj_remove_flag(result_, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_move_foreground(result_);
-        lv_label_set_text_fmt(info_, "%d/%d", score, Quiz::kQuestions);
+        lv_label_set_text_fmt(info_, "%d/%d", listen_state_.Question() + 1, Quiz::kQuestions);
+        SayWord(topic_.words[listen_state_.Asked()].en);
+    }
+
+    void ListenAnswer(int choice) {
+        switch (listen_state_.Answer(choice)) {
+            case Quiz::Result::kIgnored:
+                return;
+            case Quiz::Result::kWrong:
+                listen_pictures_[choice]->Mark(kWrongColor);
+                PlaySound(Lang::Sounds::OGG_VIBRATION);
+                return;
+            case Quiz::Result::kRight:
+                listen_pictures_[choice]->Mark(kRightColor);
+                SayWord(topic_.words[listen_state_.Asked()].en);
+                After(&EnglishView::NextListen);
+                return;
+        }
+    }
+
+    void NextListen() {
+        if (listen_state_.Next())
+            ShowListen();
+        else
+            ShowResult(listen_state_.Score(), Quiz::kQuestions);
+    }
+
+    // Spelling
+
+    void StartSpell() {
+        Show(Mode::kSpell, "Điền chữ");
+        spell_state_.Start(topic_.words, topic_.count, keep_first_, HardwareRandom);
+        ShowSpell();
+    }
+
+    void ShowSpellWord(bool filled) {
+        std::string text = topic_.words[spell_state_.Asked()].en;
+        if (!filled)
+            text[spell_state_.Missing()] = '_';
+        lv_label_set_text(spell_word_, text.c_str());
+    }
+
+    void ShowSpell() {
+        const int asked = spell_state_.Asked();
+        spell_picture_->Show(asked);
+        lv_label_set_text(spell_meaning_, topic_.words[asked].vi);
+        ShowSpellWord(false);
+        for (int i = 0; i < english::Spelling::kChoices; ++i) {
+            lv_obj_set_style_bg_color(letters_[i], lv_color_hex(kSurface), 0);
+            const char letter[2] = {spell_state_.Choice(i), '\0'};
+            lv_label_set_text(letter_labels_[i], letter);
+        }
+        lv_label_set_text_fmt(info_, "%d/%d", spell_state_.Question() + 1,
+                              english::Spelling::kQuestions);
+    }
+
+    void SpellAnswer(int choice) {
+        switch (spell_state_.Answer(choice)) {
+            case Quiz::Result::kIgnored:
+                return;
+            case Quiz::Result::kWrong:
+                lv_obj_set_style_bg_color(letters_[choice], lv_color_hex(kWrongColor), 0);
+                PlaySound(Lang::Sounds::OGG_VIBRATION);
+                return;
+            case Quiz::Result::kRight:
+                lv_obj_set_style_bg_color(letters_[choice], lv_color_hex(kRightColor), 0);
+                ShowSpellWord(true);
+                SayWord(topic_.words[spell_state_.Asked()].en);
+                After(&EnglishView::NextSpell);
+                return;
+        }
+    }
+
+    void NextSpell() {
+        if (spell_state_.Next())
+            ShowSpell();
+        else
+            ShowResult(spell_state_.Score(), english::Spelling::kQuestions);
     }
 };
 

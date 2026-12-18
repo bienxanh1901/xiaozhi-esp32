@@ -24,7 +24,7 @@ static std::mt19937 engine(7);
 static uint32_t TestRandom() { return static_cast<uint32_t>(engine()); }
 
 static void TestTopics() {
-    CHECK(TopicCount() >= 6 && TopicCount() <= 40);  // The menu scrolls
+    CHECK(TopicCount() >= 6 && TopicCount() <= 60);  // The menu scrolls
     std::map<std::string, std::string> clips;  // Clip name -> the text it speaks
     for (int t = 0; t < TopicCount(); ++t) {
         const Topic& topic = GetTopic(t);
@@ -57,7 +57,11 @@ static void TestTopics() {
             if (topic.picture == Picture::kIcon) CHECK(word.icon != nullptr);
             if (strlen(word.en) + 8 > 31) CHECK(false);  // "img_" + word + ".bin" fits an asset name
         }
-        if (topic.picture == Picture::kNumber) CHECK(topic.count <= 10);  // One digit... or "10"
+        // The number on the picture fits: up to three digits.
+        if (topic.picture == Picture::kNumber) {
+            CHECK(topic.first >= 0 && topic.step >= 1);
+            CHECK(topic.first + (topic.count - 1) * topic.step <= 999);
+        }
     }
 }
 
@@ -144,8 +148,85 @@ static void TestRestart() {
     CHECK(quiz.Question() == 0 && quiz.Score() == 0 && !quiz.Answered());
 }
 
+static void TestGroups() {
+    // Words 0-3 look alike (group 0), 4-5 too (group 1), 6 and 7 stand alone.
+    const uint8_t groups[] = {0, 0, 0, 0, 1, 1, 2, 3};
+    CHECK(Quiz::CountGroups(groups, 8) == 4);
+    Quiz quiz;
+    for (int round = 0; round < 20; ++round) {
+        quiz.Start(8, TestRandom, groups);
+        do {
+            std::set<int> seen;
+            for (int i = 0; i < Quiz::kChoices; ++i) {
+                CHECK(seen.insert(groups[quiz.Choice(i)]).second);  // No look-alikes
+                if (quiz.Choice(i) == quiz.Asked())
+                    quiz.Answer(i);
+            }
+        } while (quiz.Next());
+    }
+    // Too few groups to tell apart: the groups are ignored rather than hang.
+    const uint8_t two[] = {0, 0, 1, 1};
+    CHECK(Quiz::CountGroups(two, 4) == 2);
+    quiz.Start(4, TestRandom, two);
+    CHECK(!quiz.IsOver());
+}
+
+static void TestSpelling() {
+    CHECK(Spelling::Fits("cat") && Spelling::Fits("Monday"));
+    CHECK(!Spelling::Fits("ox") && !Spelling::Fits("ice cream") && !Spelling::Fits("I'm"));
+    CHECK(!Spelling::Fits("caterpillars"));  // Longer than the large font fits
+    int topics_with_spelling = 0;
+    for (int t = 0; t < TopicCount(); ++t) {
+        const Topic& topic = GetTopic(t);
+        if (Spelling::CountFitting(topic.words, topic.count) < 3)
+            continue;
+        ++topics_with_spelling;
+        for (bool keep_first : {false, true}) {
+            Spelling spelling;
+            spelling.Start(topic.words, topic.count, keep_first, TestRandom);
+            int questions = 0, previous = -1;
+            do {
+                const char* en = topic.words[spelling.Asked()].en;
+                CHECK(Spelling::Fits(en));
+                CHECK(spelling.Asked() != previous);
+                previous = spelling.Asked();
+                CHECK(spelling.Missing() >= (keep_first ? 1 : 0));
+                CHECK(spelling.Missing() < static_cast<int>(strlen(en)));
+                const char letter = en[spelling.Missing()];
+                int right = -1;
+                std::set<char> shown;
+                for (int i = 0; i < Spelling::kChoices; ++i) {
+                    const char c = spelling.Choice(i);
+                    CHECK(shown.insert(static_cast<char>(tolower(c))).second);
+                    // In the word's case, so the answer does not stand out.
+                    CHECK(!!isupper(static_cast<unsigned char>(c)) ==
+                          !!isupper(static_cast<unsigned char>(letter)));
+                    if (c == letter)
+                        right = i;
+                }
+                CHECK(right >= 0);
+                if (right < 0)
+                    return;
+                if (questions % 2 == 1) {
+                    const int wrong = (right + 1) % Spelling::kChoices;
+                    CHECK(spelling.Answer(wrong) == Spelling::Result::kWrong);
+                    CHECK(!spelling.Next());
+                }
+                CHECK(spelling.Answer(right) == Spelling::Result::kRight);
+                CHECK(spelling.Answered());
+                ++questions;
+            } while (spelling.Next());
+            CHECK(questions == Spelling::kQuestions);
+            CHECK(spelling.Score() == (Spelling::kQuestions + 1) / 2);
+        }
+    }
+    CHECK(topics_with_spelling >= TopicCount() / 2);
+}
+
 int main() {
     TestTopics();
+    TestGroups();
+    TestSpelling();
     for (int count : {3, 4, 10, 11, 15, Quiz::kMaxWords}) TestQuizRound(count);
     TestAnswerPositions();
     TestRestart();

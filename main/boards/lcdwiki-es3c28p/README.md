@@ -106,22 +106,34 @@ Until then the Clock has no time.
   - *Balloon Pop*: tap the balloons before they float away. Three may escape;
     they rise faster as the score grows, and the best score is kept.
 - **English**: English words for children, with Vietnamese meanings
-  (`main/apps/english_app.*`, words in `english_words.cc`). Thirty-five
+  (`main/apps/english_app.*`, words in `english_words.cc`). Forty-four
   topics in a menu that scrolls: colors, numbers, things, animals, fruits, the
   body, food, vegetables, vehicles, nature, clothes, family, school, toys, jobs,
   feelings, the home, sports, sea animals, insects, weather, shapes, actions,
   musical instruments, birds, places, summer, winter, the zoo, space,
   greetings, everyday sentences ("Wash your hands.", "Time for bed!"), the
-  days of the week, the months and time words. A
+  days of the week, the months, time words, the alphabet, numbers 11 to 20,
+  tens up to one hundred, opposites, positions ("in front of"), questions
+  ("How old are you?"), classroom phrases, the kitchen and personality. A
   tile shows its topic's first picture. Each topic shows word
   cards (a color swatch, a digit or a picture, the English word and its
   meaning) and says the word; tap the picture to hear it again, and the arrows
   for the other cards. The mic button opens the chatbot, listening, to practise
   saying the word; the home button there ends the conversation, and the
-  English tile brings the topic back. The quiz button starts ten questions:
-  pick the English word for the picture and meaning. A wrong pick turns red
-  and can be retried, but only a right first try scores; a right pick says the
-  word. Words are not spoken during a conversation.
+  English tile brings the topic back. The games button lists the topic's
+  games, ten questions each:
+  - *Quiz*: pick the English word for the picture and meaning.
+  - *Listen*: hear the word (the speaker button repeats it) and tap its
+    picture out of three. The pictures on offer always look different, and
+    topics without the clips or with fewer than three distinct pictures do
+    not offer it.
+  - *Spelling*: the word with one letter missing; pick the letter. Only
+    single words of 3 to 11 letters are asked, and when a picture shows the
+    first letter that letter is never the missing one.
+
+  A wrong pick turns red and can be retried, but only a right first try
+  scores; a right pick says the word. Words are not spoken during a
+  conversation.
   The word clips and pictures live in `main/apps/english_assets/` and are
   packed into the assets partition: clips (about 2 KB each) from
   `scripts/gen_english_audio.py` (edge-tts, voice `en-US-JennyNeural`, 20%
@@ -131,8 +143,8 @@ Until then the Clock has no time.
   script, run both scripts and flash the assets too. Without the pictures a
   card falls back to an icon or the word's first letter. The greeting,
   sentence and time topics use icons and the days and months their first
-  letter, so they need no pictures: the 8 MB assets partition has only about
-  300 KB left. A phrase is spoken as written; its clip name drops the
+  letter, and so do the topics added after them: the 8 MB assets partition
+  has only about 88 KB left. A phrase is spoken as written; its clip name drops the
   punctuation ("I'm fine." is `en_im_fine.ogg`), and in the quiz it is shown in
   the smaller theme font.
   The chatbot stays on here, so a wake word opens it. English words use the
