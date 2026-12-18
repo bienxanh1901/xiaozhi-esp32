@@ -64,7 +64,9 @@ BatteryGauge::BatteryGauge(adc_unit_t unit, adc_channel_t channel, float divider
     const int saved = settings.GetInt("chg_off_cc", 0);
     if (saved >= kMinOffsetMv && saved <= kMaxOffsetMv)
         charge_offset_mv_ = saved;
-    ESP_LOGI(TAG, "Charge offset %d mV%s", charge_offset_mv_, saved ? " (saved)" : "");
+    ESP_LOGI(TAG, "Charge offset %d mV%s; last jump %d mV at %d mV", charge_offset_mv_,
+             saved ? " (saved)" : "", static_cast<int>(settings.GetInt("last_jump", 0)),
+             static_cast<int>(settings.GetInt("last_jump_at", 0)));
 }
 
 // Sixteen reads; the middle eight are averaged so one spike does nothing.
@@ -172,6 +174,13 @@ void BatteryGauge::Sample() {
         const int jump = charging_ ? now - learn_from_mv_ : learn_from_mv_ - now;
         // The higher side of the jump is the reading while charging.
         const int charging_mv = charging_ ? now : learn_from_mv_;
+        // Most jumps are seen on battery, with no log to read: keep the last
+        // one for the next start to report. Not the start itself (no jump).
+        if (jump >= 10 || jump <= -10) {
+            Settings settings("battery", true);
+            settings.SetInt("last_jump", jump);
+            settings.SetInt("last_jump_at", charging_mv);
+        }
         if (charging_mv >= kTopMv) {
             ESP_LOGI(TAG, "Jump %d mV at %d mV, near full: not learned", jump, charging_mv);
         } else if (jump >= kMinOffsetMv && jump <= kMaxOffsetMv && jump != charge_offset_mv_) {
