@@ -687,6 +687,7 @@ void Application::InitializeProtocol() {
 
             Schedule([this, url = std::string(audio_url->valuestring),
                       subtitles = std::move(subtitles)]() mutable {
+                playing_story_ = false;
                 StartNotification(std::move(url), std::move(subtitles));
             });
         } else if (strcmp(type->valuestring, "tts") == 0) {
@@ -1291,14 +1292,15 @@ void Application::ConfigureWakeWordForListening() {
 #endif
 }
 
-bool Application::PlayMusic(const std::string& url, const std::string& title) {
+bool Application::PlayMusic(const std::string& url, const std::string& title, bool story) {
     if (url.empty()) {
         ESP_LOGW(TAG, "PlayMusic called with an empty URL");
         return false;
     }
-    Schedule([this, url, title]() {
+    Schedule([this, url, title, story]() {
         pending_music_url_ = url;
         pending_music_title_ = title;
+        pending_music_story_ = story;
         pending_music_deadline_us_ = esp_timer_get_time() + 30 * 1000 * 1000;
 
         auto state = GetDeviceState();
@@ -1370,6 +1372,8 @@ bool Application::IsMusicPlaying() const {
     return notify_player_.IsActive();
 }
 
+bool Application::IsStoryPlaying() const { return playing_story_ && notify_player_.IsActive(); }
+
 void Application::StartPendingMusic() {
     if (pending_music_url_.empty()) {
         return;
@@ -1388,6 +1392,7 @@ void Application::StartPendingMusic() {
     std::string title = std::move(pending_music_title_);
     pending_music_url_.clear();
     pending_music_title_.clear();
+    playing_story_ = pending_music_story_;
 
     std::vector<NotifySubtitle> subtitles;
     if (!title.empty()) {

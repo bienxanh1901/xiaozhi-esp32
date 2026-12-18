@@ -125,11 +125,14 @@ public:
      *
      * Safe to call while the assistant is still speaking: the current reply is
      * aborted and playback starts as soon as the device returns to idle.
-     * `title` is shown on screen while the track plays.
+     * `title` is shown on screen while the track plays. `story` marks a
+     * spoken story, which a board may play with the screen off.
      */
-    bool PlayMusic(const std::string& url, const std::string& title = "");
+    bool PlayMusic(const std::string& url, const std::string& title = "", bool story = false);
     void StopMusic();
     bool IsMusicPlaying() const;
+    // True while a track started with `story` set is playing. Any task.
+    bool IsStoryPlaying() const;
 
     // Pause the chatbot while another app (such as a local music player) owns
     // the speaker: ends any conversation or server playback, turns the wake
@@ -185,6 +188,8 @@ private:
     std::string pending_music_url_;    // Music requested while the device was busy
     std::string pending_music_title_;  // Title shown for the pending track
     int64_t pending_music_deadline_us_ = 0;  // A queued song expires if it cannot start
+    bool pending_music_story_ = false;
+    std::atomic<bool> playing_story_{false};  // The last track started was a story
     std::atomic<bool> chat_suspended_{false};
     bool network_requested_ = false;  // Main task only
     std::atomic<bool> chat_pending_{false};

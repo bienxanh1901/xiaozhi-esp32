@@ -150,7 +150,7 @@ void McpServer::AddCommonTools() {
                     return std::unexpected<std::string>(
                         "The story library is not configured yet.");
                 }
-                if (!Application::GetInstance().PlayMusic(url, item->title)) {
+                if (!Application::GetInstance().PlayMusic(url, item->title, true)) {
                     return std::unexpected<std::string>("Could not start playback.");
                 }
                 return true;

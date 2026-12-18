@@ -119,6 +119,98 @@ private:
     bool swallow_touch_ = false;  // The touch that wakes it does nothing else
     lv_obj_t* sleep_cover_ = nullptr;
     uint8_t brightness_before_sleep_ = 100;
+    bool chat_suspended_before_sleep_ = false;  // Music, Games and Piano suspend it
+
+    // Asleep by itself after two minutes with nothing going on: no touch or
+    // BOOT, the chatbot idle, no song or story playing, and not on the clock.
+    static constexpr int64_t kAutoSleepMs = 2 * 60 * 1000;
+    std::atomic<int64_t> last_activity_ms_{0};
+
+    // While a story plays the screen goes dark once nobody has touched it for
+    // a while; a touch or BOOT lights it again and the story plays on.
+    static constexpr int64_t kStoryScreenOffMs = 15000;
+    std::atomic<bool> story_dark_{false};
+    bool story_was_playing_ = false;
+    int64_t story_lit_ms_ = 0;  // When the story started or the screen was last lit
+    lv_obj_t* story_cover_ = nullptr;
+    uint8_t brightness_before_story_ = 100;
+
+    // Black, and over everything, so nothing is touched by accident. Call with
+    // the display lock held.
+    static lv_obj_t* MakeBlackCover() {
+        lv_obj_t* cover = lv_obj_create(lv_layer_sys());
+        lv_obj_remove_style_all(cover);
+        lv_obj_set_size(cover, LV_PCT(100), LV_PCT(100));
+        lv_obj_set_style_bg_color(cover, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(cover, LV_OPA_COVER, 0);
+        return cover;
+    }
+
+    // Call with the display lock held.
+    void DarkenStoryScreen() {
+        if (story_dark_)
+            return;
+        ESP_LOGI(TAG, "Story playing, screen off");
+        brightness_before_story_ = GetBacklight()->brightness();
+        story_cover_ = MakeBlackCover();
+        GetBacklight()->SetBrightness(0);
+        story_dark_ = true;
+    }
+
+    // Call with the display lock held.
+    void LightStoryScreen() {
+        story_lit_ms_ = esp_timer_get_time() / 1000;
+        if (!story_dark_)
+            return;
+        ESP_LOGI(TAG, "Screen on");
+        story_dark_ = false;
+        if (story_cover_ != nullptr) {
+            lv_obj_delete(story_cover_);
+            story_cover_ = nullptr;
+        }
+        GetBacklight()->SetBrightness(brightness_before_story_ > 0 ? brightness_before_story_
+                                                                   : 100);
+    }
+
+    // From the LVGL task, which holds the lock.
+    void UpdateStoryScreen() {
+        const int64_t now_ms = esp_timer_get_time() / 1000;
+        const bool story = !sleeping_ && Application::GetInstance().IsStoryPlaying();
+        if (story != story_was_playing_) {
+            story_was_playing_ = story;
+            story_lit_ms_ = now_ms;
+        }
+        if (!story) {
+            LightStoryScreen();  // The story ended or was stopped
+            return;
+        }
+        if (touch_down_)
+            story_lit_ms_ = now_ms;
+        if (now_ms - story_lit_ms_ >= kStoryScreenOffMs)
+            DarkenStoryScreen();
+    }
+
+    void NoteActivity() { last_activity_ms_ = esp_timer_get_time() / 1000; }
+
+    // From the LVGL task, which holds the lock.
+    void UpdateAutoSleep() {
+        if (sleeping_)
+            return;
+        auto& app = Application::GetInstance();
+        const bool busy = touch_down_ || app.GetDeviceState() != kDeviceStateIdle ||
+                          (music_player_ != nullptr &&
+                           music_player_->GetState() == LocalMusicPlayer::State::kPlaying) ||
+                          (launcher_ != nullptr && launcher_->current() == Launcher::App::kClock);
+        const int64_t now_ms = esp_timer_get_time() / 1000;
+        if (busy || last_activity_ms_ == 0) {
+            last_activity_ms_ = now_ms;
+            return;
+        }
+        if (now_ms - last_activity_ms_ >= kAutoSleepMs) {
+            ESP_LOGI(TAG, "Nothing going on for %d s", static_cast<int>(kAutoSleepMs / 1000));
+            EnterSleep();
+        }
+    }
 
     // Call with the display lock held.
     void EnterSleep() {
@@ -126,12 +218,8 @@ private:
             return;
         ESP_LOGI(TAG, "Sleeping");
         brightness_before_sleep_ = GetBacklight()->brightness();
-        // Black, and over everything, so nothing is touched by accident.
-        sleep_cover_ = lv_obj_create(lv_layer_sys());
-        lv_obj_remove_style_all(sleep_cover_);
-        lv_obj_set_size(sleep_cover_, LV_PCT(100), LV_PCT(100));
-        lv_obj_set_style_bg_color(sleep_cover_, lv_color_black(), 0);
-        lv_obj_set_style_bg_opa(sleep_cover_, LV_OPA_COVER, 0);
+        chat_suspended_before_sleep_ = Application::GetInstance().IsChatSuspended();
+        sleep_cover_ = MakeBlackCover();
         GetBacklight()->SetBrightness(0);
         sleeping_ = true;
         // Ends any conversation and turns the wake word off; the microphone
@@ -145,14 +233,15 @@ private:
             return;
         ESP_LOGI(TAG, "Waking up");
         sleeping_ = false;
+        NoteActivity();
         if (sleep_cover_ != nullptr) {
             lv_obj_delete(sleep_cover_);
             sleep_cover_ = nullptr;
         }
         GetBacklight()->SetBrightness(brightness_before_sleep_ > 0 ? brightness_before_sleep_
                                                                    : 100);
-        // Sleep starts from the home screen, where the chatbot is not suspended.
-        Application::GetInstance().SetChatSuspended(false);
+        // Back as it was: suspended again if the app on screen owns the speaker.
+        Application::GetInstance().SetChatSuspended(chat_suspended_before_sleep_);
     }
 
     // The status bar's battery icon sits under the full-screen eye face, so
@@ -280,6 +369,8 @@ private:
         lv_timer_create([](lv_timer_t* t) {
             auto* self = static_cast<LcdwikiEs3c28pBoard*>(lv_timer_get_user_data(t));
             self->UpdateTalkButton(Application::GetInstance().GetDeviceState());
+            self->UpdateStoryScreen();
+            self->UpdateAutoSleep();
         }, 100, this);
     }
 
@@ -323,6 +414,11 @@ private:
         // Asleep: a touch wakes the board, and that touch goes nowhere else.
         if (touched && self->sleeping_) {
             self->WakeFromSleep();
+            self->swallow_touch_ = true;
+        }
+        // Dark for a story: a touch lights the screen, and does nothing else.
+        if (touched && self->story_dark_) {
+            self->LightStoryScreen();
             self->swallow_touch_ = true;
         }
         if (self->swallow_touch_) {
@@ -469,9 +565,15 @@ private:
 
     void InitializeButtons() {
         boot_button_.OnClick([this]() {
+            NoteActivity();
             if (sleeping_) {
                 DisplayLockGuard lock(display_);
                 WakeFromSleep();
+                return;
+            }
+            if (story_dark_) {
+                DisplayLockGuard lock(display_);
+                LightStoryScreen();
                 return;
             }
             if (launcher_ != nullptr && launcher_->HandleBootButton()) {

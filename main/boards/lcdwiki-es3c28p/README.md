@@ -42,8 +42,11 @@ screen shows the speaker volume; tap it for a panel with a slider and
 -/+ buttons (steps of 10, a beep at the new level). The volume is saved, and is
 the same one the chatbot changes by voice. While the board charges, the panel
 also has a "Ngủ" (sleep) button in its bottom row: the screen goes black and the backlight off,
-and the chatbot, wake word and microphone stop. A touch anywhere or BOOT wakes
-it on the home screen; the waking touch presses nothing. The apps are
+and the chatbot, wake word and microphone stop. The board also sleeps by
+itself after two minutes with nothing going on: no touch or BOOT, the chatbot
+idle (not listening, speaking or playing a song or story), no SD card song
+playing, and the Clock app not open. A touch anywhere or BOOT wakes it on the
+screen it slept on; the waking touch presses nothing. The apps are
 (`main/apps/launcher.*`):
 
 The board starts offline (`CONFIG_NETWORK_ON_DEMAND`): WiFi, the update check
@@ -174,6 +177,10 @@ the usual status bar and chat text underneath.
   bot speaking (a tap interrupts), grey is busy. Taps elsewhere are ignored.
 - While a song or story plays the button turns red with a stop icon; tap it
   (or press BOOT) to stop playback.
+- While a story the chatbot plays runs (`self.story.play`), the screen goes
+  dark after 15 seconds without a touch. The story keeps playing; a touch or
+  BOOT lights the screen again without doing anything else, and the screen
+  comes back on by itself when the story ends.
 - Hold anywhere on the screen for 3 seconds to enter WiFi configuration.
 
 ## Battery
