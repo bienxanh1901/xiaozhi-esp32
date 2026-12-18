@@ -193,12 +193,12 @@ USB connection to a computer, or the jump of 90 mV or more when a charger is
 plugged in or pulled, or a steady rise over five minutes. Charging lifts the
 reading above what the cell holds; the size of a plug or unplug jump is taken
 as that offset (120 mV until one is seen, then kept in NVS as
-battery/chg_off_cc) and taken off. That holds while the charger pushes its
-fixed current; near the top (4.10 V) it holds the voltage and the current and
-offset fade, so a jump seen up there is not learned (the board restarts when
-plugged into a computer, so most jumps are seen when it is unplugged, often
-near full). Once the reading is flat at the top for five minutes the level
-climbs to 100% over 20 minutes. The shown level moves
+battery/chg_jump) and taken off. On this board's cell the offset stays large
+up to the charger's top voltage (243 mV unplugged at 4.16 V), so the top is
+reached at about 70%. Once the reading is flat above 4.10 V for five minutes
+the level climbs to 100% over 40 minutes. The last jump is also kept
+(battery/last_jump, last_jump_at) and logged at start, since most jumps happen
+on battery with no log to read. The shown level moves
 1% at a time, up only while charging and down only otherwise. Each change is
 logged with the voltage. Without a battery fitted the reading follows the
 charger voltage.

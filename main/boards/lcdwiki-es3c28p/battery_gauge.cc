@@ -22,15 +22,15 @@ constexpr Point kCurve[] = {
     {3750, 40},  {3710, 30}, {3660, 20}, {3580, 10}, {3400, 0},
 };
 
-// The charger works in two phases. At first it pushes a fixed current, and the
-// reading sits a fixed amount (the offset) above what the cell holds. Near the
-// top it holds the voltage instead and the current, and with it the offset,
-// fades away. So the offset is learned only from a jump below kTopMv, and
-// once the reading stops rising up there the level climbs to 100 over
-// kFullSeconds.
+// While charging the reading sits above what the cell holds by the offset,
+// learned from the jump on plugging or unplugging. On this board's cell it is
+// large and stays large up to the charger's top voltage (243 mV unplugged at
+// 4.16 V, the cell then resting at 3.92 V), so the top is reached at about 70%.
+// Once the reading stops rising up there the charger holds the voltage and the
+// current fades; the level then climbs to 100 over kFullSeconds.
 constexpr int kTopMv = 4100;
 constexpr int kFlatMv = 10;            // risen less than this in five minutes: flat
-constexpr int kFullSeconds = 20 * 60;  // that long flat at the top and it is full
+constexpr int kFullSeconds = 40 * 60;  // that long flat at the top and it is full
 constexpr int kLearnSeconds = 20;      // the jump has settled by then
 constexpr int kMinOffsetMv = 30;
 constexpr int kMaxOffsetMv = 300;
@@ -56,16 +56,24 @@ BatteryGauge::BatteryGauge(adc_unit_t unit, adc_channel_t channel, float divider
         cali_ = nullptr;
     }
     // The offset learned on an earlier run, so a restart does not lose it.
-    // "chg_offset" was learned from any jump, also near full where it is too
-    // small; it is dropped for "chg_off_cc", learned below kTopMv only.
+    // Earlier keys: "chg_offset" (its first learned values were too small) and
+    // "chg_off_cc" (learned below kTopMv only, which kept the right value out).
+    // A last jump kept before this firmware stands in when nothing is saved.
     Settings settings("battery", true);
-    if (settings.GetInt("chg_offset", 0) != 0)
-        settings.EraseKey("chg_offset");
-    const int saved = settings.GetInt("chg_off_cc", 0);
+    for (const char* old_key : {"chg_offset", "chg_off_cc"}) {
+        if (settings.GetInt(old_key, 0) != 0)
+            settings.EraseKey(old_key);
+    }
+    int saved = settings.GetInt("chg_jump", 0);
+    const int last_jump = settings.GetInt("last_jump", 0);
+    if (saved == 0 && last_jump >= kMinOffsetMv && last_jump <= kMaxOffsetMv) {
+        saved = last_jump;
+        settings.SetInt("chg_jump", saved);
+    }
     if (saved >= kMinOffsetMv && saved <= kMaxOffsetMv)
         charge_offset_mv_ = saved;
     ESP_LOGI(TAG, "Charge offset %d mV%s; last jump %d mV at %d mV", charge_offset_mv_,
-             saved ? " (saved)" : "", static_cast<int>(settings.GetInt("last_jump", 0)),
+             saved ? " (saved)" : "", last_jump,
              static_cast<int>(settings.GetInt("last_jump_at", 0)));
 }
 
@@ -181,15 +189,13 @@ void BatteryGauge::Sample() {
             settings.SetInt("last_jump", jump);
             settings.SetInt("last_jump_at", charging_mv);
         }
-        if (charging_mv >= kTopMv) {
-            ESP_LOGI(TAG, "Jump %d mV at %d mV, near full: not learned", jump, charging_mv);
-        } else if (jump >= kMinOffsetMv && jump <= kMaxOffsetMv && jump != charge_offset_mv_) {
+        if (jump >= kMinOffsetMv && jump <= kMaxOffsetMv && jump != charge_offset_mv_) {
             charge_offset_mv_ = jump;
             Settings settings("battery", true);
-            settings.SetInt("chg_off_cc", jump);
+            settings.SetInt("chg_jump", jump);
         }
-        if (charging_mv < kTopMv)
-            ESP_LOGI(TAG, "Jump %d mV, charge offset %d mV", jump, charge_offset_mv_);
+        ESP_LOGI(TAG, "Jump %d mV at %d mV, charge offset %d mV", jump, charging_mv,
+                 charge_offset_mv_);
     }
 
     int target = LevelFor(now - (charging_ ? charge_offset_mv_ : 0));
