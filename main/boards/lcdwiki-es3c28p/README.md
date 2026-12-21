@@ -103,15 +103,16 @@ Until then the Clock has no time.
   - *Balloon Pop*: tap the balloons before they float away. Three may escape;
     they rise faster as the score grows, and the best score is kept.
 - **English**: English words for children, with Vietnamese meanings
-  (`main/apps/english_app.*`, words in `english_words.cc`). Forty-four
-  topics in a menu that scrolls: colors, numbers, things, animals, fruits, the
-  body, food, vegetables, vehicles, nature, clothes, family, school, toys, jobs,
-  feelings, the home, sports, sea animals, insects, weather, shapes, actions,
-  musical instruments, birds, places, summer, winter, the zoo, space,
-  greetings, everyday sentences ("Wash your hands.", "Time for bed!"), the
-  days of the week, the months, time words, the alphabet, numbers 11 to 20,
-  tens up to one hundred, opposites, positions ("in front of"), questions
-  ("How old are you?"), classroom phrases, the kitchen and personality. A
+  (`main/apps/english_app.*`, words in `english_words.cc`). Thirty-five
+  topics in a menu that scrolls; topics that shared many words are merged:
+  colors, numbers 1 to 20, things, animals (with the zoo and birds), fruits
+  and vegetables, the body, food, vehicles, nature and weather, clothes,
+  family, school, toys, jobs, feelings, the home (with the kitchen), sports,
+  sea animals, insects, shapes, actions, musical instruments, places, the
+  seasons (spring to winter, summer and winter things), space, greetings,
+  everyday sentences ("Wash your hands.", "Raise your hand."), days and
+  months, time words, the alphabet, tens up to one hundred, opposites,
+  positions ("in front of"), questions ("How old are you?") and personality. A
   tile shows its topic's first picture. Each topic shows word
   cards (a color swatch, a digit or a picture, the English word and its
   meaning) and says the word; tap the picture to hear it again, and the arrows

@@ -19,9 +19,26 @@ constexpr Word kColors[] = {
 };
 
 constexpr Word kNumbers[] = {
-    {"one", "số một"},   {"two", "số hai"},   {"three", "số ba"},   {"four", "số bốn"},
-    {"five", "số năm"},  {"six", "số sáu"},   {"seven", "số bảy"},  {"eight", "số tám"},
-    {"nine", "số chín"}, {"ten", "số mười"},
+    {"one", "số một"},
+    {"two", "số hai"},
+    {"three", "số ba"},
+    {"four", "số bốn"},
+    {"five", "số năm"},
+    {"six", "số sáu"},
+    {"seven", "số bảy"},
+    {"eight", "số tám"},
+    {"nine", "số chín"},
+    {"ten", "số mười"},
+    {"eleven", "số mười một"},
+    {"twelve", "số mười hai"},
+    {"thirteen", "số mười ba"},
+    {"fourteen", "số mười bốn"},
+    {"fifteen", "số mười lăm"},
+    {"sixteen", "số mười sáu"},
+    {"seventeen", "số mười bảy"},
+    {"eighteen", "số mười tám"},
+    {"nineteen", "số mười chín"},
+    {"twenty", "số hai mươi"},
 };
 
 constexpr Word kThings[] = {
@@ -43,18 +60,31 @@ constexpr Word kThings[] = {
 };
 
 constexpr Word kAnimals[] = {
-    {"cat", "con mèo"},       {"dog", "con chó"},     {"bird", "con chim"},
-    {"fish", "con cá"},       {"duck", "con vịt"},    {"chicken", "con gà"},
-    {"pig", "con lợn"},       {"cow", "con bò"},      {"horse", "con ngựa"},
-    {"monkey", "con khỉ"},    {"elephant", "con voi"}, {"tiger", "con hổ"},
-    {"rabbit", "con thỏ"},    {"bear", "con gấu"},
+    {"cat", "con mèo"},        {"dog", "con chó"},
+    {"bird", "con chim"},      {"fish", "con cá"},
+    {"duck", "con vịt"},       {"chicken", "con gà"},
+    {"pig", "con lợn"},        {"cow", "con bò"},
+    {"horse", "con ngựa"},     {"monkey", "con khỉ"},
+    {"elephant", "con voi"},   {"tiger", "con hổ"},
+    {"rabbit", "con thỏ"},     {"bear", "con gấu"},
+    {"lion", "sư tử"},         {"giraffe", "hươu cao cổ"},
+    {"zebra", "ngựa vằn"},     {"panda", "gấu trúc"},
+    {"kangaroo", "chuột túi"}, {"crocodile", "cá sấu"},
+    {"snake", "con rắn"},      {"owl", "con cú"},
+    {"eagle", "đại bàng"},     {"parrot", "con vẹt"},
+    {"swan", "thiên nga"},     {"flamingo", "hồng hạc"},
+    {"peacock", "con công"},   {"penguin", "chim cánh cụt"},
 };
 
 constexpr Word kFruits[] = {
-    {"apple", "quả táo"},      {"banana", "quả chuối"},   {"orange", "quả cam"},
-    {"mango", "quả xoài"},     {"grapes", "quả nho"},     {"watermelon", "dưa hấu"},
-    {"lemon", "quả chanh"},    {"pineapple", "quả dứa"},  {"coconut", "quả dừa"},
-    {"strawberry", "dâu tây"}, {"peach", "quả đào"},
+    {"apple", "quả táo"},      {"banana", "quả chuối"},  {"orange", "quả cam"},
+    {"mango", "quả xoài"},     {"grapes", "quả nho"},    {"watermelon", "dưa hấu"},
+    {"lemon", "quả chanh"},    {"pineapple", "quả dứa"}, {"coconut", "quả dừa"},
+    {"strawberry", "dâu tây"}, {"peach", "quả đào"},     {"carrot", "cà rốt"},
+    {"corn", "bắp ngô"},       {"potato", "khoai tây"},  {"tomato", "cà chua"},
+    {"cucumber", "dưa chuột"}, {"onion", "củ hành"},     {"garlic", "củ tỏi"},
+    {"chili", "quả ớt"},       {"mushroom", "cây nấm"},  {"broccoli", "súp lơ xanh"},
+    {"eggplant", "cà tím"},
 };
 
 constexpr Word kBody[] = {
@@ -71,13 +101,6 @@ constexpr Word kFood[] = {
     {"water", "nước"},
 };
 
-constexpr Word kVegetables[] = {
-    {"carrot", "cà rốt"},       {"corn", "bắp ngô"},      {"potato", "khoai tây"},
-    {"tomato", "cà chua"},      {"cucumber", "dưa chuột"}, {"onion", "củ hành"},
-    {"garlic", "củ tỏi"},       {"chili", "quả ớt"},      {"mushroom", "cây nấm"},
-    {"broccoli", "súp lơ xanh"}, {"eggplant", "cà tím"},
-};
-
 constexpr Word kVehicles[] = {
     {"car", "ô tô"},          {"bus", "xe buýt"},       {"bicycle", "xe đạp"},
     {"motorbike", "xe máy"},  {"train", "tàu hỏa"},     {"airplane", "máy bay"},
@@ -88,8 +111,10 @@ constexpr Word kVehicles[] = {
 constexpr Word kNature[] = {
     {"sun", "mặt trời"},    {"moon", "mặt trăng"}, {"cloud", "đám mây"},
     {"rain", "cơn mưa"},    {"snow", "tuyết"},     {"rainbow", "cầu vồng"},
-    {"tree", "cái cây"},    {"flower", "bông hoa"}, {"leaf", "chiếc lá"},
-    {"mountain", "ngọn núi"}, {"sea", "biển"},     {"fire", "ngọn lửa"},
+    {"wind", "gió"},        {"storm", "bão"},      {"lightning", "tia chớp"},
+    {"fog", "sương mù"},    {"umbrella", "cái ô"}, {"tree", "cái cây"},
+    {"flower", "bông hoa"}, {"leaf", "chiếc lá"},  {"mountain", "ngọn núi"},
+    {"sea", "biển"},        {"fire", "ngọn lửa"},
 };
 
 constexpr Word kClothes[] = {
@@ -133,11 +158,20 @@ constexpr Word kFeelings[] = {
 };
 
 constexpr Word kHome[] = {
-    {"bed", "cái giường"},    {"chair", "cái ghế"},     {"door", "cửa ra vào"},
-    {"window", "cửa sổ"},     {"light bulb", "bóng đèn"}, {"toilet", "bồn cầu"},
-    {"bathtub", "bồn tắm"},   {"sofa", "ghế sô pha"},   {"mirror", "cái gương"},
-    {"clock", "đồng hồ"},     {"television", "ti vi"},  {"broom", "cái chổi"},
-    {"soap", "xà phòng"},     {"toothbrush", "bàn chải đánh răng"},
+    {"bed", "cái giường"},      {"chair", "cái ghế"},
+    {"door", "cửa ra vào"},     {"window", "cửa sổ"},
+    {"light bulb", "bóng đèn"}, {"toilet", "bồn cầu"},
+    {"bathtub", "bồn tắm"},     {"sofa", "ghế sô pha"},
+    {"mirror", "cái gương"},    {"clock", "đồng hồ"},
+    {"television", "ti vi"},    {"broom", "cái chổi"},
+    {"soap", "xà phòng"},       {"toothbrush", "bàn chải đánh răng"},
+    {"cup", "cái cốc"},         {"plate", "cái đĩa"},
+    {"bowl", "cái bát"},        {"spoon", "cái thìa"},
+    {"fork", "cái nĩa"},        {"knife", "con dao"},
+    {"chopsticks", "đôi đũa"},  {"pot", "cái nồi"},
+    {"pan", "cái chảo"},        {"bottle", "cái chai"},
+    {"glass", "cái ly"},        {"fridge", "tủ lạnh"},
+    {"stove", "bếp nấu"},       {"table", "cái bàn"},
 };
 
 constexpr Word kSports[] = {
@@ -161,13 +195,6 @@ constexpr Word kInsects[] = {
     {"beetle", "bọ cánh cứng"}, {"caterpillar", "sâu bướm"},
 };
 
-constexpr Word kWeather[] = {
-    {"sun", "mặt trời"},     {"rain", "mưa"},        {"cloud", "mây"},
-    {"snow", "tuyết"},       {"wind", "gió"},        {"storm", "bão"},
-    {"rainbow", "cầu vồng"}, {"lightning", "tia chớp"}, {"fog", "sương mù"},
-    {"umbrella", "cái ô"},
-};
-
 constexpr Word kShapes[] = {
     {"circle", "hình tròn"},     {"square", "hình vuông"}, {"triangle", "hình tam giác"},
     {"star", "hình ngôi sao"},  {"heart", "hình trái tim"}, {"diamond", "hình thoi"},
@@ -185,38 +212,21 @@ constexpr Word kInstruments[] = {
     {"accordion", "đàn phong cầm"}, {"banjo", "đàn banjo"},  {"bell", "cái chuông"},
 };
 
-constexpr Word kBirds[] = {
-    {"bird", "con chim"},   {"owl", "con cú"},       {"eagle", "đại bàng"},
-    {"parrot", "con vẹt"},  {"swan", "thiên nga"},   {"flamingo", "hồng hạc"},
-    {"peacock", "con công"}, {"penguin", "chim cánh cụt"}, {"duck", "con vịt"},
-    {"chicken", "con gà"},
-};
-
 constexpr Word kPlaces[] = {
     {"house", "ngôi nhà"},    {"school", "trường học"}, {"hospital", "bệnh viện"},
     {"shop", "cửa hàng"},     {"park", "công viên"},    {"beach", "bãi biển"},
     {"castle", "lâu đài"},    {"mountain", "núi"},
 };
 
-constexpr Word kSummer[] = {
-    {"sun", "mặt trời"},    {"hot", "nóng"},           {"sea", "biển"},
-    {"beach", "bãi biển"},  {"swimming", "bơi lội"},   {"ice cream", "kem"},
-    {"juice", "nước ép"},   {"watermelon", "dưa hấu"}, {"crab", "con cua"},
-    {"boat", "con thuyền"}, {"umbrella", "cái ô"},
-};
-
-constexpr Word kWinter[] = {
-    {"snow", "tuyết"},         {"snowman", "người tuyết"},   {"cold", "lạnh"},
-    {"coat", "áo khoác"},      {"scarf", "khăn quàng"},      {"gloves", "găng tay"},
-    {"hat", "cái mũ"},         {"boots", "đôi ủng"},         {"socks", "đôi tất"},
-    {"skating", "trượt băng"}, {"penguin", "chim cánh cụt"},
-};
-
-constexpr Word kZoo[] = {
-    {"lion", "sư tử"},          {"tiger", "con hổ"},       {"elephant", "con voi"},
-    {"giraffe", "hươu cao cổ"}, {"zebra", "ngựa vằn"},     {"monkey", "con khỉ"},
-    {"panda", "gấu trúc"},      {"kangaroo", "chuột túi"}, {"crocodile", "cá sấu"},
-    {"snake", "con rắn"},       {"bear", "con gấu"},
+constexpr Word kSeasons[] = {
+    {"spring", "mùa xuân"},     {"summer", "mùa hè"},      {"autumn", "mùa thu"},
+    {"winter", "mùa đông"},     {"hot", "nóng"},           {"cold", "lạnh"},
+    {"beach", "bãi biển"},      {"swimming", "bơi lội"},   {"ice cream", "kem"},
+    {"juice", "nước ép"},       {"watermelon", "dưa hấu"}, {"crab", "con cua"},
+    {"boat", "con thuyền"},     {"umbrella", "cái ô"},     {"snow", "tuyết"},
+    {"snowman", "người tuyết"}, {"coat", "áo khoác"},      {"scarf", "khăn quàng"},
+    {"gloves", "găng tay"},     {"hat", "cái mũ"},         {"boots", "đôi ủng"},
+    {"socks", "đôi tất"},       {"skating", "trượt băng"}, {"penguin", "chim cánh cụt"},
 };
 
 constexpr Word kSpace[] = {
@@ -272,15 +282,20 @@ constexpr Word kSentences[] = {
     {"Well done!", "giỏi lắm", 0, MATERIAL_SYMBOLS_STAR},
     {"Help me, please.", "giúp mình với", 0, MATERIAL_SYMBOLS_HELP},
     {"Can I go out?", "cho mình ra ngoài nhé?", 0, MATERIAL_SYMBOLS_ARROW_FORWARD},
+    {"Open your book.", "mở sách ra", 0, MATERIAL_SYMBOLS_EDIT_SQUARE},
+    {"Close your book.", "gấp sách lại", 0, MATERIAL_SYMBOLS_CLOSE},
+    {"Raise your hand.", "giơ tay lên", 0, MATERIAL_SYMBOLS_ARROW_UPWARD},
+    {"Repeat after me.", "nhắc lại theo cô", 0, MATERIAL_SYMBOLS_REPEAT},
+    {"Line up!", "xếp hàng nào", 0, MATERIAL_SYMBOLS_PERSON},
+    {"Clap your hands.", "vỗ tay nào", 0, MATERIAL_SYMBOLS_MUSIC_NOTE},
+    {"Don't run!", "đừng chạy", 0, MATERIAL_SYMBOLS_WARNING},
+    {"Turn around.", "quay lại nào", 0, MATERIAL_SYMBOLS_REFRESH},
 };
 
 constexpr Word kDays[] = {
     {"Monday", "thứ Hai"},   {"Tuesday", "thứ Ba"}, {"Wednesday", "thứ Tư"},
     {"Thursday", "thứ Năm"}, {"Friday", "thứ Sáu"}, {"Saturday", "thứ Bảy"},
     {"Sunday", "Chủ nhật"},
-};
-
-constexpr Word kMonths[] = {
     {"January", "tháng Một"},  {"February", "tháng Hai"},      {"March", "tháng Ba"},
     {"April", "tháng Tư"},     {"May", "tháng Năm"},           {"June", "tháng Sáu"},
     {"July", "tháng Bảy"},     {"August", "tháng Tám"},        {"September", "tháng Chín"},
@@ -342,13 +357,6 @@ constexpr Word kQuestions[] = {
     {"Why?", "tại sao?", 0, MATERIAL_SYMBOLS_INFO},
 };
 
-constexpr Word kTeens[] = {
-    {"eleven", "số mười một"},    {"twelve", "số mười hai"},   {"thirteen", "số mười ba"},
-    {"fourteen", "số mười bốn"},  {"fifteen", "số mười lăm"},  {"sixteen", "số mười sáu"},
-    {"seventeen", "số mười bảy"}, {"eighteen", "số mười tám"}, {"nineteen", "số mười chín"},
-    {"twenty", "số hai mươi"},
-};
-
 constexpr Word kTens[] = {
     {"ten", "số mười"},         {"twenty", "số hai mươi"},
     {"thirty", "số ba mươi"},   {"forty", "số bốn mươi"},
@@ -357,33 +365,11 @@ constexpr Word kTens[] = {
     {"ninety", "số chín mươi"}, {"one hundred", "số một trăm"},
 };
 
-constexpr Word kKitchen[] = {
-    {"cup", "cái cốc"},   {"plate", "cái đĩa"},   {"bowl", "cái bát"},       {"spoon", "cái thìa"},
-    {"fork", "cái nĩa"},  {"knife", "con dao"},   {"chopsticks", "đôi đũa"}, {"pot", "cái nồi"},
-    {"pan", "cái chảo"},  {"bottle", "cái chai"}, {"glass", "cái ly"},       {"fridge", "tủ lạnh"},
-    {"stove", "bếp nấu"}, {"table", "cái bàn"},
-};
-
 constexpr Word kPersonality[] = {
     {"kind", "tốt bụng"},     {"smart", "thông minh"},    {"brave", "dũng cảm"},
     {"funny", "vui tính"},    {"shy", "nhút nhát"},       {"friendly", "thân thiện"},
     {"lazy", "lười biếng"},   {"strong", "khỏe mạnh"},    {"polite", "lễ phép"},
     {"honest", "trung thực"}, {"helpful", "hay giúp đỡ"}, {"cute", "dễ thương"},
-};
-
-constexpr Word kClassroom[] = {
-    {"Open your book.", "mở sách ra", 0, MATERIAL_SYMBOLS_EDIT_SQUARE},
-    {"Close your book.", "gấp sách lại", 0, MATERIAL_SYMBOLS_CLOSE},
-    {"Raise your hand.", "giơ tay lên", 0, MATERIAL_SYMBOLS_ARROW_UPWARD},
-    {"Listen carefully.", "nghe kỹ nhé", 0, MATERIAL_SYMBOLS_HEADPHONES},
-    {"Repeat after me.", "nhắc lại theo cô", 0, MATERIAL_SYMBOLS_REPEAT},
-    {"Line up!", "xếp hàng nào", 0, MATERIAL_SYMBOLS_PERSON},
-    {"Good job!", "làm tốt lắm", 0, MATERIAL_SYMBOLS_STAR},
-    {"Clap your hands.", "vỗ tay nào", 0, MATERIAL_SYMBOLS_MUSIC_NOTE},
-    {"Look at me.", "nhìn cô này", 0, MATERIAL_SYMBOLS_SEARCH},
-    {"Don't run!", "đừng chạy", 0, MATERIAL_SYMBOLS_WARNING},
-    {"Turn around.", "quay lại nào", 0, MATERIAL_SYMBOLS_REFRESH},
-    {"Sit down.", "ngồi xuống", 0, MATERIAL_SYMBOLS_ARROW_DOWNWARD},
 };
 
 constexpr Word kAlphabet[] = {
@@ -397,23 +383,21 @@ constexpr Word kAlphabet[] = {
 constexpr Topic kTopics[] = {
     {"Màu sắc", MATERIAL_SYMBOLS_BRIGHTNESS_6, 0xC62828, Picture::kColor, kColors,
      static_cast<int>(std::size(kColors))},
-    {"Số đếm", MATERIAL_SYMBOLS_CALCULATE, 0x1565C0, Picture::kNumber, kNumbers,
+    {"Số 1 đến 20", MATERIAL_SYMBOLS_CALCULATE, 0x1565C0, Picture::kNumber, kNumbers,
      static_cast<int>(std::size(kNumbers))},
     {"Đồ vật", MATERIAL_SYMBOLS_KEY, 0x6A1B9A, Picture::kImage, kThings,
      static_cast<int>(std::size(kThings))},
     {"Con vật", MATERIAL_SYMBOLS_FAVORITE, 0x2E7D32, Picture::kImage, kAnimals,
      static_cast<int>(std::size(kAnimals))},
-    {"Trái cây", MATERIAL_SYMBOLS_STAR, 0xEF6C00, Picture::kImage, kFruits,
+    {"Rau củ quả", MATERIAL_SYMBOLS_STAR, 0xEF6C00, Picture::kImage, kFruits,
      static_cast<int>(std::size(kFruits))},
     {"Cơ thể", MATERIAL_SYMBOLS_PERSON, 0x00838F, Picture::kImage, kBody,
      static_cast<int>(std::size(kBody))},
     {"Thức ăn", MATERIAL_SYMBOLS_FAVORITE, 0xD84315, Picture::kImage, kFood,
      static_cast<int>(std::size(kFood))},
-    {"Rau củ", MATERIAL_SYMBOLS_STAR, 0x558B2F, Picture::kImage, kVegetables,
-     static_cast<int>(std::size(kVegetables))},
     {"Xe cộ", MATERIAL_SYMBOLS_NAVIGATION, 0x283593, Picture::kImage, kVehicles,
      static_cast<int>(std::size(kVehicles))},
-    {"Thiên nhiên", MATERIAL_SYMBOLS_EXPLORE, 0x0277BD, Picture::kImage, kNature,
+    {"Thiên nhiên, thời tiết", MATERIAL_SYMBOLS_EXPLORE, 0x0277BD, Picture::kImage, kNature,
      static_cast<int>(std::size(kNature))},
     {"Quần áo", MATERIAL_SYMBOLS_PERSON, 0xAD1457, Picture::kImage, kClothes,
      static_cast<int>(std::size(kClothes))},
@@ -435,40 +419,28 @@ constexpr Topic kTopics[] = {
      static_cast<int>(std::size(kSea))},
     {"Côn trùng", MATERIAL_SYMBOLS_STAR, 0x9E9D24, Picture::kImage, kInsects,
      static_cast<int>(std::size(kInsects))},
-    {"Thời tiết", MATERIAL_SYMBOLS_BRIGHTNESS_6, 0x0288D1, Picture::kImage, kWeather,
-     static_cast<int>(std::size(kWeather))},
     {"Hình dạng", MATERIAL_SYMBOLS_STAR, 0x5E35B1, Picture::kImage, kShapes,
      static_cast<int>(std::size(kShapes))},
     {"Hành động", MATERIAL_SYMBOLS_PERSON, 0xE64A19, Picture::kImage, kActions,
      static_cast<int>(std::size(kActions))},
     {"Nhạc cụ", MATERIAL_SYMBOLS_MUSIC_NOTE, 0x8E24AA, Picture::kImage, kInstruments,
      static_cast<int>(std::size(kInstruments))},
-    {"Các loài chim", MATERIAL_SYMBOLS_FAVORITE, 0x00796B, Picture::kImage, kBirds,
-     static_cast<int>(std::size(kBirds))},
     {"Địa điểm", MATERIAL_SYMBOLS_LOCATION_ON, 0x455A64, Picture::kImage, kPlaces,
      static_cast<int>(std::size(kPlaces))},
-    {"Mùa hè", MATERIAL_SYMBOLS_BRIGHTNESS_6, 0xF9A825, Picture::kImage, kSummer,
-     static_cast<int>(std::size(kSummer))},
-    {"Mùa đông", MATERIAL_SYMBOLS_DEVICE_THERMOSTAT, 0x1976D2, Picture::kImage, kWinter,
-     static_cast<int>(std::size(kWinter))},
-    {"Sở thú", MATERIAL_SYMBOLS_FAVORITE, 0x6D4C41, Picture::kImage, kZoo,
-     static_cast<int>(std::size(kZoo))},
+    {"Các mùa", MATERIAL_SYMBOLS_BRIGHTNESS_6, 0xF9A825, Picture::kImage, kSeasons,
+     static_cast<int>(std::size(kSeasons))},
     {"Vũ trụ", MATERIAL_SYMBOLS_EXPLORE, 0x283593, Picture::kImage, kSpace,
      static_cast<int>(std::size(kSpace))},
     {"Chào hỏi", MATERIAL_SYMBOLS_CHAT_BUBBLE, 0x00897B, Picture::kIcon, kGreetings,
      static_cast<int>(std::size(kGreetings))},
     {"Câu thường dùng", MATERIAL_SYMBOLS_CHAT_BUBBLE, 0x5D4037, Picture::kIcon, kSentences,
      static_cast<int>(std::size(kSentences))},
-    {"Thứ trong tuần", MATERIAL_SYMBOLS_CALENDAR_MONTH, 0x3949AB, Picture::kLetter, kDays,
+    {"Thứ và tháng", MATERIAL_SYMBOLS_CALENDAR_MONTH, 0x3949AB, Picture::kLetter, kDays,
      static_cast<int>(std::size(kDays))},
-    {"Tháng", MATERIAL_SYMBOLS_CALENDAR_MONTH, 0x00838F, Picture::kLetter, kMonths,
-     static_cast<int>(std::size(kMonths))},
     {"Thời gian", MATERIAL_SYMBOLS_SCHEDULE, 0x6A1B9A, Picture::kIcon, kTime,
      static_cast<int>(std::size(kTime))},
     {"Bảng chữ cái", MATERIAL_SYMBOLS_EDIT_SQUARE, 0x1565C0, Picture::kLetter, kAlphabet,
      static_cast<int>(std::size(kAlphabet))},
-    {"Số 11 đến 20", MATERIAL_SYMBOLS_CALCULATE, 0x0D47A1, Picture::kNumber, kTeens,
-     static_cast<int>(std::size(kTeens)), 11},
     {"Số tròn chục", MATERIAL_SYMBOLS_CALCULATE, 0x00695C, Picture::kNumber, kTens,
      static_cast<int>(std::size(kTens)), 10, 10},
     {"Trái nghĩa", MATERIAL_SYMBOLS_REPEAT, 0xEF6C00, Picture::kLetter, kOpposites,
@@ -477,10 +449,6 @@ constexpr Topic kTopics[] = {
      static_cast<int>(std::size(kPositions))},
     {"Câu hỏi", MATERIAL_SYMBOLS_HELP, 0xAD1457, Picture::kIcon, kQuestions,
      static_cast<int>(std::size(kQuestions))},
-    {"Trong lớp học", MATERIAL_SYMBOLS_EDIT_SQUARE, 0x4527A0, Picture::kIcon, kClassroom,
-     static_cast<int>(std::size(kClassroom))},
-    {"Nhà bếp", MATERIAL_SYMBOLS_HOME, 0x8D6E63, Picture::kLetter, kKitchen,
-     static_cast<int>(std::size(kKitchen))},
     {"Tính cách", MATERIAL_SYMBOLS_PERSON, 0xC2185B, Picture::kLetter, kPersonality,
      static_cast<int>(std::size(kPersonality))},
 };
