@@ -36,17 +36,14 @@ does not. Touch is detected at startup and skipped when absent.
 
 On boards with touch (ES3C28P) the device powers on to a welcome screen
 (a robot face, "hello" and "please wait"). Once startup is done it opens a home
-screen with eight apps; when activation or WiFi setup needs the user, the
-chatbot screen opens instead. The volume button at the top left of the home
-screen shows the speaker volume; tap it for a panel with a slider and
--/+ buttons (steps of 10, a beep at the new level). The volume is saved, and is
-the same one the chatbot changes by voice. While the board charges, the panel
-also has a "Ngủ" (sleep) button in its bottom row: the screen goes black and the backlight off,
-and the chatbot, wake word and microphone stop. The board also sleeps by
-itself after two minutes with nothing going on: no touch or BOOT, the chatbot
+screen with nine apps; when activation or WiFi setup needs the user, the
+chatbot screen opens instead. The board sleeps after a while with nothing
+going on (two minutes by default, see Settings): no touch or BOOT, the chatbot
 idle (not listening, speaking or playing a song or story), no SD card song
-playing, and the Clock app not open. A touch anywhere or BOOT wakes it on the
-screen it slept on; the waking touch presses nothing. The apps are
+playing, and the Clock app not open. Asleep, the screen is black with the
+backlight off and the chatbot, wake word and microphone stop. A touch
+anywhere or BOOT wakes it on the screen it slept on; the waking touch presses
+nothing. The apps are
 (`main/apps/launcher.*`):
 
 The board starts offline (`CONFIG_NETWORK_ON_DEMAND`): WiFi, the update check
@@ -165,6 +162,21 @@ Until then the Clock has no time.
 - **Piano**: eight colored keys from C to the next C (Đô Rê Mi Fa Sol La Si
   Đô). Tap a key, or slide along them; a new note cuts off the last. The notes
   are made on the device, not stored. Like Games, it pauses the chatbot.
+- **Settings**: every setting in one place (`main/apps/settings_app.*`),
+  in a list that scrolls:
+  - *Volume*: a slider and -/+ buttons (steps of 10, saved in steps of 5),
+    with a beep at the new level. It is the same volume the chatbot changes
+    by voice, and the number follows when it does.
+  - *Screen brightness*: 10-100%, following the finger and saved when it
+    lifts (NVS `display`/`brightness`, which the chatbot's
+    `self.screen.set_brightness` also uses; 100% until first set).
+  - *Sleep when unused*: off, 1, 2, 5 or 10 minutes (NVS `power`/`sleep_min`,
+    2 by default).
+  - *Screen off during stories*: a switch (NVS `power`/`story_dark`, on by
+    default).
+  - *Sleep now* (only while charging) and *WiFi setup* (tap twice: the first
+    tap asks again, so a child does not restart it into setup by accident).
+  - The battery level and the firmware version.
 
 The touch driver bridges gaps of up to 160 ms in a held touch, which some
 panels drop several times a second, so one tap is one press.
@@ -190,10 +202,11 @@ the usual status bar and chat text underneath.
 - While a song or story plays the button turns red with a stop icon; tap it
   (or press BOOT) to stop playback.
 - While a story the chatbot plays runs (`self.story.play`), the screen goes
-  dark after 15 seconds without a touch. The story keeps playing; a touch or
+  dark after 15 seconds without a touch (Settings can turn this off). The story keeps playing; a touch or
   BOOT lights the screen again without doing anything else, and the screen
   comes back on by itself when the story ends.
-- Hold anywhere on the screen for 3 seconds to enter WiFi configuration.
+- Hold anywhere on the chatbot screen for 3 seconds to enter WiFi
+  configuration (or use Settings).
 
 ## Battery
 

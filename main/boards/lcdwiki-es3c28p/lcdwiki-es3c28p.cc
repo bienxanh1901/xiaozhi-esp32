@@ -14,6 +14,7 @@
 #include "display/lcd_display.h"
 #include "mcp_server.h"
 #include "music/local_player.h"
+#include "settings.h"
 #include "wifi_board.h"
 
 #include <esp_log.h>
@@ -113,22 +114,25 @@ private:
     esp_timer_handle_t battery_timer_ = nullptr;
     int logged_level_ = -1;
     bool logged_charging_ = false;
-    // Sleep (the volume panel's button while charging): screen off, chatbot
-    // and wake word off, until a touch or BOOT.
+    // Sleep (Settings' button while charging, or by itself): screen off,
+    // chatbot and wake word off, until a touch or BOOT.
     std::atomic<bool> sleeping_{false};
     bool swallow_touch_ = false;  // The touch that wakes it does nothing else
     lv_obj_t* sleep_cover_ = nullptr;
     uint8_t brightness_before_sleep_ = 100;
     bool chat_suspended_before_sleep_ = false;  // Music, Games and Piano suspend it
 
-    // Asleep by itself after two minutes with nothing going on: no touch or
-    // BOOT, the chatbot idle, no song or story playing, and not on the clock.
-    static constexpr int64_t kAutoSleepMs = 2 * 60 * 1000;
+    // Asleep by itself after a few minutes (Settings, 2 by default, 0 never)
+    // with nothing going on: no touch or BOOT, the chatbot idle, no song or
+    // story playing, and not on the clock. Saved in NVS "power".
+    std::atomic<int> auto_sleep_minutes_{2};
     std::atomic<int64_t> last_activity_ms_{0};
 
     // While a story plays the screen goes dark once nobody has touched it for
-    // a while; a touch or BOOT lights it again and the story plays on.
+    // a while; a touch or BOOT lights it again and the story plays on. On by
+    // default; Settings turns it off.
     static constexpr int64_t kStoryScreenOffMs = 15000;
+    std::atomic<bool> story_screen_off_{true};
     std::atomic<bool> story_dark_{false};
     bool story_was_playing_ = false;
     int64_t story_lit_ms_ = 0;  // When the story started or the screen was last lit
@@ -175,7 +179,8 @@ private:
     // From the LVGL task, which holds the lock.
     void UpdateStoryScreen() {
         const int64_t now_ms = esp_timer_get_time() / 1000;
-        const bool story = !sleeping_ && Application::GetInstance().IsStoryPlaying();
+        const bool story =
+            !sleeping_ && story_screen_off_ && Application::GetInstance().IsStoryPlaying();
         if (story != story_was_playing_) {
             story_was_playing_ = story;
             story_lit_ms_ = now_ms;
@@ -202,12 +207,13 @@ private:
                            music_player_->GetState() == LocalMusicPlayer::State::kPlaying) ||
                           (launcher_ != nullptr && launcher_->current() == Launcher::App::kClock);
         const int64_t now_ms = esp_timer_get_time() / 1000;
-        if (busy || last_activity_ms_ == 0) {
+        const int minutes = auto_sleep_minutes_;
+        if (busy || last_activity_ms_ == 0 || minutes <= 0) {
             last_activity_ms_ = now_ms;
             return;
         }
-        if (now_ms - last_activity_ms_ >= kAutoSleepMs) {
-            ESP_LOGI(TAG, "Nothing going on for %d s", static_cast<int>(kAutoSleepMs / 1000));
+        if (now_ms - last_activity_ms_ >= int64_t{minutes} * 60 * 1000) {
+            ESP_LOGI(TAG, "Nothing going on for %d min", minutes);
             EnterSleep();
         }
     }
@@ -531,7 +537,23 @@ private:
                                      }
                                  });
         DisplayLockGuard lock(display_);
-        launcher_->SetSleepHandler([this]() { EnterSleep(); });
+        apps::SettingsHooks hooks;
+        hooks.sleep_now = [this]() { EnterSleep(); };
+        hooks.auto_sleep_minutes = [this]() { return auto_sleep_minutes_.load(); };
+        hooks.set_auto_sleep_minutes = [this](int minutes) {
+            auto_sleep_minutes_ = minutes;
+            NoteActivity();  // A fresh count from now
+            Settings("power", true).SetInt("sleep_min", minutes);
+        };
+        hooks.story_screen_off = [this]() { return story_screen_off_.load(); };
+        hooks.set_story_screen_off = [this](bool off) {
+            story_screen_off_ = off;
+            Settings("power", true).SetInt("story_dark", off ? 1 : 0);
+        };
+        hooks.wifi_setup = [this]() {
+            Application::GetInstance().Schedule([this]() { EnterWifiConfigMode(); });
+        };
+        launcher_->SetSettingsHooks(std::move(hooks));
         lv_obj_delete(boot_cover_);
         boot_cover_ = nullptr;
     }
@@ -625,6 +647,17 @@ private:
     void InitializeTools() {
     }
 
+    // What Settings saved: the brightness (100 until set there), sleeping by
+    // itself and the screen during stories.
+    void LoadSettings() {
+        GetBacklight()->SetBrightness(Settings("display").GetInt("brightness", 100));
+        Settings power("power");
+        auto_sleep_minutes_ = power.GetInt("sleep_min", 2);
+        story_screen_off_ = power.GetInt("story_dark", 1) != 0;
+        ESP_LOGI(TAG, "Auto sleep %d min, story screen off %d", auto_sleep_minutes_.load(),
+                 story_screen_off_.load() ? 1 : 0);
+    }
+
 public:
     LcdwikiEs3c28pBoard(): boot_button_(BOOT_BUTTON_GPIO)
     {
@@ -637,7 +670,7 @@ public:
         InitializeBatteryIndicator();
         InitializeButtons();
         InitializeTools();
-        GetBacklight()->SetBrightness(100);
+        LoadSettings();
     }
 
     virtual Led *GetLed() override {

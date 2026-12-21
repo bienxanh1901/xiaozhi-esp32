@@ -21,6 +21,7 @@
 #include "music/local_player.h"
 #include "piano_app.h"
 #include "settings.h"
+#include "settings_app.h"
 #include "ui_helpers.h"
 
 #define TAG "Launcher"
@@ -38,6 +39,7 @@ constexpr uint32_t kCalculatorColor = 0x00838F;
 constexpr uint32_t kClockColor = 0x5D4037;
 constexpr uint32_t kDrawColor = 0xC2185B;
 constexpr uint32_t kPianoColor = 0x283593;
+constexpr uint32_t kSettingsColor = 0x455A64;
 constexpr int kControlBar = 56;
 
 }  // namespace
@@ -67,6 +69,7 @@ Launcher::Launcher(Display* display, LocalMusicPlayer* player, std::string music
     clock_ = std::make_unique<ClockApp>([this]() { Show(App::kHome); });
     draw_ = std::make_unique<DrawApp>([this]() { Show(App::kHome); });
     piano_ = std::make_unique<PianoApp>([this]() { Show(App::kHome); });
+    settings_ = std::make_unique<SettingsApp>([this]() { Show(App::kHome); });
     BuildHomeButton();
     SyncTextFont();
     lv_timer_create([](lv_timer_t* t) { static_cast<Launcher*>(lv_timer_get_user_data(t))->Tick(); },
@@ -139,8 +142,9 @@ void Launcher::BuildHomeScreen() {
         {MATERIAL_SYMBOLS_SCHEDULE, "Clock", kClockColor, App::kClock},
         {MATERIAL_SYMBOLS_EDIT_SQUARE, "Draw", kDrawColor, App::kDraw},
         {MATERIAL_SYMBOLS_MUSIC_NOTE, "Piano", kPianoColor, App::kPiano},
+        {MATERIAL_SYMBOLS_SETTINGS, "Settings", kSettingsColor, App::kSettings},
     };
-    // Up to three rows of three under the volume button and the battery status.
+    // Up to three rows of three under the battery status.
     constexpr int kTileCount = sizeof(tiles) / sizeof(tiles[0]);
     constexpr int kPerRow = 3;
     constexpr int kRows = (kTileCount + kPerRow - 1) / kPerRow;
@@ -176,156 +180,13 @@ void Launcher::BuildHomeScreen() {
         const App app = tiles[i].app;
         BindClick(tile, [this, app]() { Show(app); });
     }
-    BuildVolumePanel();
 }
 
-void Launcher::SetSleepHandler(std::function<void()> on_sleep) {
-    on_sleep_ = std::move(on_sleep);
-    UpdateSleepButton();
+void Launcher::SetSettingsHooks(apps::SettingsHooks hooks) {
+    settings_->SetHooks(std::move(hooks));
 }
 
-void Launcher::SetCharging(bool charging) {
-    if (charging == charging_)
-        return;
-    charging_ = charging;
-    UpdateSleepButton();
-}
-
-void Launcher::UpdateSleepButton() {
-    if (sleep_button_ == nullptr)
-        return;
-    if (charging_ && on_sleep_) {
-        lv_obj_remove_flag(sleep_button_, LV_OBJ_FLAG_HIDDEN);
-    } else {
-        lv_obj_add_flag(sleep_button_, LV_OBJ_FLAG_HIDDEN);
-    }
-}
-
-void Launcher::BuildVolumePanel() {
-    // The button: top-left, clear of the battery status on the right.
-    volume_button_ = MakeIconButton(home_screen_, MATERIAL_SYMBOLS_VOLUME_UP, 108, 40,
-                                    [this]() { ShowVolumePanel(true); });
-    lv_obj_align(volume_button_, LV_ALIGN_TOP_LEFT, 12, 4);
-    lv_obj_t* icon = lv_obj_get_child(volume_button_, 0);
-    lv_obj_align(icon, LV_ALIGN_LEFT_MID, 8, 0);
-    volume_button_label_ = lv_label_create(volume_button_);
-    lv_obj_set_style_text_color(volume_button_label_, lv_color_white(), 0);
-    lv_obj_align(volume_button_label_, LV_ALIGN_LEFT_MID, 46, 0);
-    lv_obj_set_ext_click_area(volume_button_, 4);
-
-    // The panel: over the whole home screen, so taps outside it close it.
-    volume_panel_ = lv_obj_create(home_screen_);
-    PlainBox(volume_panel_);
-    lv_obj_set_size(volume_panel_, lv_pct(100), lv_pct(100));
-    lv_obj_set_style_bg_color(volume_panel_, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(volume_panel_, LV_OPA_60, 0);
-    lv_obj_add_flag(volume_panel_, LV_OBJ_FLAG_HIDDEN);
-    BindClick(volume_panel_, [this]() { ShowVolumePanel(false); });
-
-    lv_obj_t* card = lv_obj_create(volume_panel_);
-    PlainBox(card);
-    lv_obj_set_size(card, 288, 196);
-    lv_obj_set_style_radius(card, 18, 0);
-    lv_obj_set_style_bg_color(card, lv_color_hex(kSurface), 0);
-    lv_obj_center(card);
-    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);  // Taps on the card keep it open
-
-    lv_obj_t* title = lv_label_create(card);
-    lv_obj_set_style_text_color(title, lv_color_white(), 0);
-    lv_label_set_text(title, "Âm lượng");
-    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 16, 14);
-    volume_value_label_ = lv_label_create(card);
-    lv_obj_set_style_text_color(volume_value_label_, lv_color_white(), 0);
-    lv_obj_align(volume_value_label_, LV_ALIGN_TOP_RIGHT, -16, 14);
-
-    // Drag the slider, or step with the buttons below it.
-    volume_slider_ = lv_slider_create(card);
-    lv_slider_set_range(volume_slider_, 0, 100);
-    lv_obj_set_size(volume_slider_, 236, 16);
-    lv_obj_align(volume_slider_, LV_ALIGN_TOP_MID, 0, 62);
-    lv_obj_set_ext_click_area(volume_slider_, 18);
-    lv_obj_set_style_bg_color(volume_slider_, lv_color_hex(kAccent), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(volume_slider_, lv_color_white(), LV_PART_KNOB);
-    // While dragging only the number follows: each set is saved to flash.
-    BindEvent(volume_slider_, LV_EVENT_VALUE_CHANGED, [this]() {
-        lv_label_set_text_fmt(volume_value_label_, "%d%%", static_cast<int>(lv_slider_get_value(volume_slider_)));
-    });
-    // Set it, with one beep at the new level, when the finger lifts.
-    BindEvent(volume_slider_, LV_EVENT_RELEASED, [this]() {
-        SetVolume(static_cast<int>(lv_slider_get_value(volume_slider_)), true);
-        PlayVolumeBeep();
-    });
-
-    // The buttons: a row that spreads them evenly. Sleep shows only while
-    // charging (UpdateSleepButton); hidden, it takes no room.
-    lv_obj_t* row = lv_obj_create(card);
-    PlainBox(row);
-    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
-    lv_obj_set_size(row, lv_pct(100), 56);
-    lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -14);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
-    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
-
-    const int bw = 62, bh = 56;
-    MakeIconButton(row, MATERIAL_SYMBOLS_VOLUME_DOWN, bw, bh, [this]() {
-        ChangeVolume(-10);
-        PlayVolumeBeep();
-    });
-    MakeIconButton(row, MATERIAL_SYMBOLS_VOLUME_UP, bw, bh, [this]() {
-        ChangeVolume(10);
-        PlayVolumeBeep();
-    });
-    sleep_button_ = MakeIconButton(row, MATERIAL_SYMBOLS_POWER_SETTINGS_NEW, bw, bh, [this]() {
-        ShowVolumePanel(false);
-        if (on_sleep_)
-            on_sleep_();
-    });
-    lv_obj_set_style_bg_color(sleep_button_, lv_color_hex(0x37474F), 0);
-    lv_obj_t* sleep_icon = lv_obj_get_child(sleep_button_, 0);
-    lv_obj_set_style_transform_scale(sleep_icon, 256 * 3 / 4, 0);
-    lv_obj_set_style_transform_pivot_x(sleep_icon, lv_pct(50), 0);
-    lv_obj_set_style_transform_pivot_y(sleep_icon, lv_pct(50), 0);
-    lv_obj_align(sleep_icon, LV_ALIGN_TOP_MID, 0, 0);
-    lv_obj_t* sleep_label = lv_label_create(sleep_button_);
-    lv_obj_set_style_text_color(sleep_label, lv_color_white(), 0);
-    lv_label_set_text(sleep_label, "Ngủ");
-    lv_obj_align(sleep_label, LV_ALIGN_BOTTOM_MID, 0, -3);
-    UpdateSleepButton();
-    lv_obj_t* done =
-        MakeIconButton(row, MATERIAL_SYMBOLS_CHECK, bw, bh, [this]() { ShowVolumePanel(false); });
-    lv_obj_set_style_bg_color(done, lv_color_hex(kAccent), 0);
-
-    UpdateVolumeUi();
-}
-
-void Launcher::ShowVolumePanel(bool show) {
-    if (show) {
-        UpdateVolumeUi();
-        lv_obj_remove_flag(volume_panel_, LV_OBJ_FLAG_HIDDEN);
-    } else {
-        lv_obj_add_flag(volume_panel_, LV_OBJ_FLAG_HIDDEN);
-    }
-}
-
-void Launcher::PlayVolumeBeep() {
-    // Lets a child hear how loud it is now. From the main task: the sound
-    // queue may block. Not during a conversation.
-    auto& app = Application::GetInstance();
-    app.Schedule([&app]() {
-        if (app.GetDeviceState() == kDeviceStateIdle) app.PlaySound(Lang::Sounds::OGG_POPUP);
-    });
-}
-
-void Launcher::UpdateVolumeUi() {
-    const int volume = Board::GetInstance().GetAudioCodec()->output_volume();
-    if (volume == shown_volume_ || lv_obj_has_state(volume_slider_, LV_STATE_PRESSED)) return;
-    shown_volume_ = volume;
-    lv_label_set_text_fmt(volume_button_label_, "%d%%", volume);
-    lv_label_set_text_fmt(volume_value_label_, "%d%%", volume);
-    lv_slider_set_value(volume_slider_, volume, LV_ANIM_OFF);
-}
+void Launcher::SetCharging(bool charging) { settings_->SetCharging(charging); }
 
 void Launcher::BuildMusicScreen() {
     music_screen_ = MakeScreen();
@@ -447,6 +308,9 @@ void Launcher::Show(App app) {
     if (current_ == App::kEnglish && app != App::kEnglish && app != App::kChat) {
         english_->OnHide();
     }
+    if (current_ == App::kSettings && app != App::kSettings) {
+        settings_->OnHide();
+    }
     if (owns_speaker(app) != owns_speaker(current_)) {
         Application::GetInstance().SetChatSuspended(owns_speaker(app));
     }
@@ -461,10 +325,8 @@ void Launcher::Show(App app) {
 
     current_ = app;
     lv_obj_t* screen = chat_screen_;
-    if (app == App::kHome) {
+    if (app == App::kHome)
         screen = home_screen_;
-        ShowVolumePanel(false);
-    }
     if (app == App::kWelcome) screen = welcome_screen_;
     if (app == App::kMusic) screen = music_screen_;
     if (app == App::kGames) screen = games_->screen();
@@ -477,6 +339,10 @@ void Launcher::Show(App app) {
         screen = draw_->screen();
     if (app == App::kPiano)
         screen = piano_->screen();
+    if (app == App::kSettings) {
+        screen = settings_->screen();
+        settings_->Refresh();
+    }
     lv_screen_load(screen);
     if (app == App::kChat) {
         lv_obj_remove_flag(home_button_, LV_OBJ_FLAG_HIDDEN);
@@ -495,6 +361,7 @@ void Launcher::Show(App app) {
              : app == App::kClock      ? "clock"
              : app == App::kDraw       ? "draw"
              : app == App::kPiano      ? "piano"
+             : app == App::kSettings   ? "settings"
                                        : "chat");
     if (on_app_changed_) on_app_changed_(app);
 }
@@ -617,7 +484,6 @@ void Launcher::SetVolume(int volume, bool round) {
     codec->SetOutputVolume(volume);  // Saved, so it is kept after a restart
     shown_revision_ = UINT32_MAX;
     RefreshPlayer();
-    UpdateVolumeUi();
 }
 
 void Launcher::RefreshPlayer() {
@@ -671,7 +537,7 @@ void Launcher::SyncTextFont() {
     if (font == nullptr || font == text_font_) return;
     for (lv_obj_t* screen : {welcome_screen_, home_screen_, music_screen_, games_->screen(),
                              english_->screen(), calculator_->screen(), clock_->screen(),
-                             draw_->screen(), piano_->screen()}) {
+                             draw_->screen(), piano_->screen(), settings_->screen()}) {
         lv_obj_set_style_text_font(screen, font->font(), 0);
     }
     text_font_ = std::move(font);
@@ -769,12 +635,12 @@ void Launcher::Tick() {
     if (current_ == App::kWelcome) {
         TickWelcome(chat_started);
     }
-    if (current_ == App::kHome) {
+    if (current_ == App::kSettings) {
         // The chatbot can change the volume too ("nói to lên").
-        UpdateVolumeUi();
+        settings_->Refresh();
     }
     if (current_ == App::kHome || current_ == App::kEnglish || current_ == App::kCalculator ||
-        current_ == App::kClock || current_ == App::kDraw) {
+        current_ == App::kClock || current_ == App::kDraw || current_ == App::kSettings) {
         // A wake word or BOOT starts a conversation: show it.
         if (chat_started && !end_chat_pending_) {
             Show(App::kChat);

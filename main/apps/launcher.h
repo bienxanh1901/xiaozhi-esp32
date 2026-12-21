@@ -8,6 +8,8 @@
 
 #include <lvgl.h>
 
+#include "settings_app.h"
+
 class Display;
 class LocalMusicPlayer;
 class LvglFont;
@@ -18,14 +20,15 @@ class DrawApp;
 class EnglishApp;
 class GamesApp;
 class PianoApp;
+class SettingsApp;
 }
 
 /**
  * At power on a welcome screen shows until startup is done, then the home
  * screen opens (or the chatbot, when activation or WiFi setup needs it).
- * A touch home screen with eight apps: the chatbot (the display's existing UI),
+ * A touch home screen with nine apps: the chatbot (the display's existing UI),
  * a music player for files on the SD card, games, English for children, a
- * calculator, a clock with a timer, drawing and a piano.
+ * calculator, a clock with a timer, drawing, a piano and the settings.
  *
  * Opt-in for boards with a touch-enabled LVGL display. Create it after the
  * display's SetupUI() has run (e.g. from Application::Schedule), from any task:
@@ -48,7 +51,8 @@ public:
         kCalculator,
         kClock,
         kDraw,
-        kPiano
+        kPiano,
+        kSettings
     };
     using AppChangedCallback = std::function<void(App)>;
 
@@ -60,9 +64,10 @@ public:
     void Show(App app);
     App current() const { return current_; }
 
-    // The volume panel's sleep button, shown only while charging; the board
-    // turns the screen off. Call both with the display lock held.
-    void SetSleepHandler(std::function<void()> on_sleep);
+    // What the board lets the Settings app change (sleep, WiFi setup...), and
+    // whether it is charging (sleep now is offered only then). Call both with
+    // the display lock held.
+    void SetSettingsHooks(apps::SettingsHooks hooks);
     void SetCharging(bool charging);
 
     // BOOT button: play/pause in the Music app. Returns false when the press
@@ -81,15 +86,6 @@ private:
 
     lv_obj_t* chat_screen_ = nullptr;
     lv_obj_t* home_screen_ = nullptr;
-    lv_obj_t* volume_button_ = nullptr;
-    lv_obj_t* volume_button_label_ = nullptr;
-    lv_obj_t* volume_panel_ = nullptr;
-    lv_obj_t* volume_slider_ = nullptr;
-    lv_obj_t* volume_value_label_ = nullptr;
-    lv_obj_t* sleep_button_ = nullptr;
-    std::function<void()> on_sleep_;
-    bool charging_ = false;
-    int shown_volume_ = -1;
     lv_obj_t* welcome_screen_ = nullptr;
     lv_obj_t* welcome_eyes_[2] = {};
     lv_obj_t* welcome_status_ = nullptr;
@@ -100,6 +96,7 @@ private:
     std::unique_ptr<apps::ClockApp> clock_;
     std::unique_ptr<apps::DrawApp> draw_;
     std::unique_ptr<apps::PianoApp> piano_;
+    std::unique_ptr<apps::SettingsApp> settings_;
     lv_obj_t* home_button_ = nullptr;  // On the top layer, over the chatbot UI
 
     lv_obj_t* track_list_ = nullptr;         // Folder rows or track rows
@@ -127,11 +124,6 @@ private:
     bool ChatNeeded();
     void LeaveChat();
     void BuildHomeScreen();
-    void BuildVolumePanel();
-    void ShowVolumePanel(bool show);
-    void UpdateVolumeUi();
-    void UpdateSleepButton();
-    void PlayVolumeBeep();
     // Sets and saves the speaker volume (0-100); `round` snaps to fives.
     void SetVolume(int volume, bool round);
     void BuildMusicScreen();
