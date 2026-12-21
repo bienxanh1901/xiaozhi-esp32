@@ -332,6 +332,8 @@ void Application::HandleNetworkConnectedEvent() {
                 vTaskDelete(NULL);
             },
             "activation", 4096 * 2, this, 2, &activation_task_handle_);
+    } else if (protocol_ && activation_task_handle_ == nullptr) {
+        network_ready_ = true;  // Back after a drop
     }
 
     // Update the status bar immediately to show the network state
@@ -340,9 +342,11 @@ void Application::HandleNetworkConnectedEvent() {
 }
 
 void Application::HandleNetworkDisconnectedEvent() {
+    network_ready_ = false;
     // Close current conversation when network disconnected
     auto state = GetDeviceState();
     if (state == kDeviceStateNotifying) {
+        playback_end_ = PlaybackEnd::kFailed;
         StopNotification();
     }
     if (state == kDeviceStateConnecting || state == kDeviceStateListening ||
@@ -361,6 +365,7 @@ void Application::HandleActivationDoneEvent() {
 
     SystemInfo::PrintHeapStats();
     SetDeviceState(kDeviceStateIdle);
+    network_ready_ = true;
 
     has_server_time_ = ota_->HasServerTime();
 
@@ -1297,6 +1302,7 @@ bool Application::PlayMusic(const std::string& url, const std::string& title, bo
         ESP_LOGW(TAG, "PlayMusic called with an empty URL");
         return false;
     }
+    playback_end_ = PlaybackEnd::kNone;
     Schedule([this, url, title, story]() {
         pending_music_url_ = url;
         pending_music_title_ = title;
@@ -1370,6 +1376,10 @@ void Application::StopMusic() {
 
 bool Application::IsMusicPlaying() const {
     return notify_player_.IsActive();
+}
+
+bool Application::IsReadyToPlay() const {
+    return state_machine_.GetState() == kDeviceStateIdle && !notify_player_.IsBusy();
 }
 
 bool Application::IsStoryPlaying() const { return playing_story_ && notify_player_.IsActive(); }
@@ -1454,6 +1464,8 @@ void Application::StartNotification(std::string audio_url, std::vector<NotifySub
 
 void Application::StopNotification() {
     ESP_LOGI(TAG, "StopNotification");
+    if (playback_end_ == PlaybackEnd::kNone)
+        playback_end_ = PlaybackEnd::kStopped;
     notify_player_.Stop();
     audio_service_.ResetDecoder();
     auto& board = Board::GetInstance();
@@ -1470,6 +1482,7 @@ void Application::HandleNotificationFinished(uint32_t playback_id, bool success)
     }
     ESP_LOGI(TAG, "Notification playback %lu %s", static_cast<unsigned long>(playback_id),
              success ? "completed" : "failed");
+    playback_end_ = success ? PlaybackEnd::kCompleted : PlaybackEnd::kFailed;
     StopNotification();
 }
 

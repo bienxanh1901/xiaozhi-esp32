@@ -62,6 +62,11 @@ std::string ListJson();
 namespace story {
 
 size_t Count();
+// Index of the first English story; the ones before it are Vietnamese, with the
+// best known ones first.
+size_t FirstEnglish();
+// Story by index; index must be < Count().
+const MusicTrack& At(size_t index);
 const MusicTrack* Find(const std::string& query);
 std::string ResolveUrl(const MusicTrack& track);
 // Up to 30 titles, filtered by an optional accent-insensitive search term.

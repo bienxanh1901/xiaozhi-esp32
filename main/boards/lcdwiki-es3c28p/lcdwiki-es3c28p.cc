@@ -179,8 +179,9 @@ private:
     // From the LVGL task, which holds the lock.
     void UpdateStoryScreen() {
         const int64_t now_ms = esp_timer_get_time() / 1000;
-        const bool story =
-            !sleeping_ && story_screen_off_ && Application::GetInstance().IsStoryPlaying();
+        const bool story = !sleeping_ && story_screen_off_ &&
+                           (Application::GetInstance().IsStoryPlaying() ||
+                            (launcher_ != nullptr && launcher_->IsTellingStories()));
         if (story != story_was_playing_) {
             story_was_playing_ = story;
             story_lit_ms_ = now_ms;

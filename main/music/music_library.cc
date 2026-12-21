@@ -651,6 +651,8 @@ const MusicTrack kStories[] = {
 };
 
 constexpr size_t kStoryCount = sizeof(kStories) / sizeof(kStories[0]);
+// Where "// English" starts above (checked by scripts/tests/test_story_logic.py).
+constexpr size_t kFirstEnglishStory = 491;
 
 // Decode one UTF-8 sequence starting at index i; advances i past it.
 uint32_t NextCodepoint(const std::string& s, size_t& i) {
@@ -875,6 +877,10 @@ std::string ListJson() { return ListJsonIn(kTracks, kTrackCount, "", "songs", ""
 namespace story {
 
 size_t Count() { return kStoryCount; }
+
+size_t FirstEnglish() { return kFirstEnglishStory; }
+
+const MusicTrack& At(size_t index) { return kStories[index]; }
 
 const MusicTrack* Find(const std::string& query) {
     return music::FindIn(kStories, kStoryCount, query);

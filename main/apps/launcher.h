@@ -21,14 +21,15 @@ class EnglishApp;
 class GamesApp;
 class PianoApp;
 class SettingsApp;
+class StoriesApp;
 }
 
 /**
  * At power on a welcome screen shows until startup is done, then the home
  * screen opens (or the chatbot, when activation or WiFi setup needs it).
- * A touch home screen with nine apps: the chatbot (the display's existing UI),
+ * A touch home screen with ten apps: the chatbot (the display's existing UI),
  * a music player for files on the SD card, games, English for children, a
- * calculator, a clock with a timer, drawing, a piano and the settings.
+ * calculator, a clock with a timer, drawing, a piano, stories and the settings.
  *
  * Opt-in for boards with a touch-enabled LVGL display. Create it after the
  * display's SetupUI() has run (e.g. from Application::Schedule), from any task:
@@ -52,7 +53,8 @@ public:
         kClock,
         kDraw,
         kPiano,
-        kSettings
+        kSettings,
+        kStories
     };
     using AppChangedCallback = std::function<void(App)>;
 
@@ -69,6 +71,9 @@ public:
     // the display lock held.
     void SetSettingsHooks(apps::SettingsHooks hooks);
     void SetCharging(bool charging);
+
+    // The Stories app is playing a story, or about to go on to the next one.
+    bool IsTellingStories() const;
 
     // BOOT button: play/pause in the Music app. Returns false when the press
     // should go to the chatbot instead.
@@ -97,6 +102,7 @@ private:
     std::unique_ptr<apps::DrawApp> draw_;
     std::unique_ptr<apps::PianoApp> piano_;
     std::unique_ptr<apps::SettingsApp> settings_;
+    std::unique_ptr<apps::StoriesApp> stories_;
     lv_obj_t* home_button_ = nullptr;  // On the top layer, over the chatbot UI
 
     lv_obj_t* track_list_ = nullptr;         // Folder rows or track rows

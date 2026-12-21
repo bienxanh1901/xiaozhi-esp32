@@ -22,6 +22,7 @@
 #include "piano_app.h"
 #include "settings.h"
 #include "settings_app.h"
+#include "stories_app.h"
 #include "ui_helpers.h"
 
 #define TAG "Launcher"
@@ -40,6 +41,7 @@ constexpr uint32_t kClockColor = 0x5D4037;
 constexpr uint32_t kDrawColor = 0xC2185B;
 constexpr uint32_t kPianoColor = 0x283593;
 constexpr uint32_t kSettingsColor = 0x455A64;
+constexpr uint32_t kStoriesColor = 0xAD1457;
 constexpr int kControlBar = 56;
 
 }  // namespace
@@ -70,6 +72,7 @@ Launcher::Launcher(Display* display, LocalMusicPlayer* player, std::string music
     draw_ = std::make_unique<DrawApp>([this]() { Show(App::kHome); });
     piano_ = std::make_unique<PianoApp>([this]() { Show(App::kHome); });
     settings_ = std::make_unique<SettingsApp>([this]() { Show(App::kHome); });
+    stories_ = std::make_unique<StoriesApp>([this]() { Show(App::kHome); });
     BuildHomeButton();
     SyncTextFont();
     lv_timer_create([](lv_timer_t* t) { static_cast<Launcher*>(lv_timer_get_user_data(t))->Tick(); },
@@ -136,6 +139,7 @@ void Launcher::BuildHomeScreen() {
     const Tile tiles[] = {
         {MATERIAL_SYMBOLS_MIC, "Chatbot", kChatColor, App::kChat},
         {MATERIAL_SYMBOLS_MUSIC_NOTE, "Music", kMusicColor, App::kMusic},
+        {MATERIAL_SYMBOLS_HEADPHONES, "Stories", kStoriesColor, App::kStories},
         {MATERIAL_SYMBOLS_SPORTS_ESPORTS, "Games", kGamesColor, App::kGames},
         {MATERIAL_SYMBOLS_LANGUAGE, "English", kEnglishColor, App::kEnglish},
         {MATERIAL_SYMBOLS_CALCULATE, "Calculator", kCalculatorColor, App::kCalculator},
@@ -144,20 +148,20 @@ void Launcher::BuildHomeScreen() {
         {MATERIAL_SYMBOLS_MUSIC_NOTE, "Piano", kPianoColor, App::kPiano},
         {MATERIAL_SYMBOLS_SETTINGS, "Settings", kSettingsColor, App::kSettings},
     };
-    // Up to three rows of three under the battery status.
+    // Up to three rows of four under the battery status.
     constexpr int kTileCount = sizeof(tiles) / sizeof(tiles[0]);
-    constexpr int kPerRow = 3;
+    constexpr int kPerRow = 4;
     constexpr int kRows = (kTileCount + kPerRow - 1) / kPerRow;
     static_assert(kRows <= 3, "the home screen has room for three rows");
     const int gap = 6, top = 50;
     const int tile_h =
         (lv_display_get_vertical_resolution(nullptr) - top - 4 - (kRows - 1) * gap) / kRows;
     const int tile_w =
-        (lv_display_get_horizontal_resolution(nullptr) - 24 - (kPerRow - 1) * gap) / kPerRow;
+        (lv_display_get_horizontal_resolution(nullptr) - 16 - (kPerRow - 1) * gap) / kPerRow;
     for (int i = 0; i < kTileCount; ++i) {
         lv_obj_t* tile = lv_button_create(home_screen_);
         lv_obj_set_size(tile, tile_w, tile_h);
-        lv_obj_set_pos(tile, 12 + (i % kPerRow) * (tile_w + gap),
+        lv_obj_set_pos(tile, 8 + (i % kPerRow) * (tile_w + gap),
                        top + (i / kPerRow) * (tile_h + gap));
         lv_obj_set_style_pad_all(tile, 0, 0);
         lv_obj_set_style_radius(tile, 18, 0);
@@ -173,6 +177,8 @@ void Launcher::BuildHomeScreen() {
         lv_obj_align(icon, LV_ALIGN_CENTER, 0, -tile_h / 7);
 
         lv_obj_t* name = lv_label_create(tile);
+        // The theme font is too wide for "Calculator" with four in a row.
+        lv_obj_set_style_text_font(name, &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(name, lv_color_white(), 0);
         lv_label_set_text(name, tiles[i].name);
         lv_obj_align(name, LV_ALIGN_CENTER, 0, tile_h / 4);
@@ -187,6 +193,8 @@ void Launcher::SetSettingsHooks(apps::SettingsHooks hooks) {
 }
 
 void Launcher::SetCharging(bool charging) { settings_->SetCharging(charging); }
+
+bool Launcher::IsTellingStories() const { return stories_->Telling(); }
 
 void Launcher::BuildMusicScreen() {
     music_screen_ = MakeScreen();
@@ -311,6 +319,12 @@ void Launcher::Show(App app) {
     if (current_ == App::kSettings && app != App::kSettings) {
         settings_->OnHide();
     }
+    if (current_ == App::kStories && app != App::kStories) {
+        stories_->OnHide();
+        // The playback winds down a moment later: not a reason to open the chatbot.
+        if (Application::GetInstance().GetDeviceState() == kDeviceStateNotifying)
+            chat_was_needed_ = true;
+    }
     if (owns_speaker(app) != owns_speaker(current_)) {
         Application::GetInstance().SetChatSuspended(owns_speaker(app));
     }
@@ -343,6 +357,10 @@ void Launcher::Show(App app) {
         screen = settings_->screen();
         settings_->Refresh();
     }
+    if (app == App::kStories) {
+        screen = stories_->screen();
+        stories_->OnShow();
+    }
     lv_screen_load(screen);
     if (app == App::kChat) {
         lv_obj_remove_flag(home_button_, LV_OBJ_FLAG_HIDDEN);
@@ -362,6 +380,7 @@ void Launcher::Show(App app) {
              : app == App::kDraw       ? "draw"
              : app == App::kPiano      ? "piano"
              : app == App::kSettings   ? "settings"
+             : app == App::kStories    ? "stories"
                                        : "chat");
     if (on_app_changed_) on_app_changed_(app);
 }
@@ -535,9 +554,10 @@ void Launcher::SyncTextFont() {
     auto* theme = static_cast<LvglTheme*>(display_->GetTheme());
     auto font = theme != nullptr ? theme->text_font() : nullptr;
     if (font == nullptr || font == text_font_) return;
-    for (lv_obj_t* screen : {welcome_screen_, home_screen_, music_screen_, games_->screen(),
-                             english_->screen(), calculator_->screen(), clock_->screen(),
-                             draw_->screen(), piano_->screen(), settings_->screen()}) {
+    for (lv_obj_t* screen :
+         {welcome_screen_, home_screen_, music_screen_, games_->screen(), english_->screen(),
+          calculator_->screen(), clock_->screen(), draw_->screen(), piano_->screen(),
+          settings_->screen(), stories_->screen()}) {
         lv_obj_set_style_text_font(screen, font->font(), 0);
     }
     text_font_ = std::move(font);
@@ -554,11 +574,14 @@ bool Launcher::ChatNeeded() {
     } else if (activating_since_ms_ == 0) {
         activating_since_ms_ = now_ms;
     }
-    bool waiting_for_code = activating_since_ms_ != 0 && now_ms - activating_since_ms_ > 5000;
+    // A slow server must not close Stories, which waits for the activation too.
+    const int64_t code_ms = current_ == App::kStories ? 20000 : 5000;
+    bool waiting_for_code = activating_since_ms_ != 0 && now_ms - activating_since_ms_ > code_ms;
     // A conversation, server playback, WiFi setup or upgrade started, or a
     // conversation waits for the network to come up: show it.
     bool busy = (state != kDeviceStateIdle && state != kDeviceStateUnknown &&
-                 state != kDeviceStateStarting && state != kDeviceStateActivating) ||
+                 state != kDeviceStateStarting && state != kDeviceStateActivating &&
+                 !(state == kDeviceStateNotifying && current_ == App::kStories)) ||
                 Application::GetInstance().IsChatPending();
     // Only when it starts: a user who left the chatbot mid-conversation (the
     // home button) is not pulled straight back while it winds down.
@@ -635,12 +658,16 @@ void Launcher::Tick() {
     if (current_ == App::kWelcome) {
         TickWelcome(chat_started);
     }
+    if (current_ == App::kStories) {
+        stories_->Tick();
+    }
     if (current_ == App::kSettings) {
         // The chatbot can change the volume too ("nói to lên").
         settings_->Refresh();
     }
     if (current_ == App::kHome || current_ == App::kEnglish || current_ == App::kCalculator ||
-        current_ == App::kClock || current_ == App::kDraw || current_ == App::kSettings) {
+        current_ == App::kClock || current_ == App::kDraw || current_ == App::kSettings ||
+        current_ == App::kStories) {
         // A wake word or BOOT starts a conversation: show it.
         if (chat_started && !end_chat_pending_) {
             Show(App::kChat);

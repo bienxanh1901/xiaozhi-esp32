@@ -133,6 +133,14 @@ public:
     bool IsMusicPlaying() const;
     // True while a track started with `story` set is playing. Any task.
     bool IsStoryPlaying() const;
+    // How the last track ended; kNone from PlayMusic() until then. Any task.
+    enum class PlaybackEnd { kNone, kCompleted, kFailed, kStopped };
+    PlaybackEnd LastPlaybackEnd() const { return playback_end_.load(); }
+    // Whether PlayMusic() would start right away: the device is idle and the
+    // previous track has wound down. Any task.
+    bool IsReadyToPlay() const;
+    // The network is up and the first connection's activation is done. Any task.
+    bool IsNetworkReady() const { return network_ready_.load(); }
 
     // Pause the chatbot while another app (such as a local music player) owns
     // the speaker: ends any conversation or server playback, turns the wake
@@ -190,6 +198,8 @@ private:
     int64_t pending_music_deadline_us_ = 0;  // A queued song expires if it cannot start
     bool pending_music_story_ = false;
     std::atomic<bool> playing_story_{false};  // The last track started was a story
+    std::atomic<PlaybackEnd> playback_end_{PlaybackEnd::kNone};
+    std::atomic<bool> network_ready_{false};
     std::atomic<bool> chat_suspended_{false};
     bool network_requested_ = false;  // Main task only
     std::atomic<bool> chat_pending_{false};

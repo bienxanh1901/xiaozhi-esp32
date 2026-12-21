@@ -36,7 +36,7 @@ does not. Touch is detected at startup and skipped when absent.
 
 On boards with touch (ES3C28P) the device powers on to a welcome screen
 (a robot face, "hello" and "please wait"). Once startup is done it opens a home
-screen with nine apps; when activation or WiFi setup needs the user, the
+screen with ten apps; when activation or WiFi setup needs the user, the
 chatbot screen opens instead. The board sleeps after a while with nothing
 going on (two minutes by default, see Settings): no touch or BOOT, the chatbot
 idle (not listening, speaking or playing a song or story), no SD card song
@@ -66,7 +66,19 @@ Until then the Clock has no time.
   BOOT is play/pause
   while this app is open. The chatbot is paused here (no wake word) so it
   never talks over the music; leaving the app stops playback and resumes it.
-
+- **Stories**: fairy tales from the story library, picked by touch
+  (`main/apps/stories_app.*`, rules in `story_logic.*` with a host test; the
+  catalogue is in `main/music/music_library.cc`). The first page has the
+  favorites, the best known stories, legends ("Sự tích..."), English stories
+  and the rest by first letter. A tap on a story plays it: the first one
+  connects WiFi, since stories stream from the library server. The player has
+  a heart for the favorites (up to 50, NVS `stories`/`favorites`), previous,
+  stop/play, next and volume, and a sleep timer: one story (the default), or
+  story after story for 15, 30 or 60 minutes. Going back to the lists keeps
+  the story playing, and its title in the top bar returns to the player;
+  leaving the app stops it. The screen goes dark as for any story, and stays
+  dark between two stories. The chatbot stays on: a wake word ends the story
+  and opens it, and BOOT stops the story.
 - **Games**: fifteen one-finger games in a menu that scrolls
   (`main/apps/games_app.*`). The chatbot is paused here too, and leaving the app
   ends the game.
@@ -202,7 +214,7 @@ the usual status bar and chat text underneath.
   bot speaking (a tap interrupts), grey is busy. Taps elsewhere are ignored.
 - While a song or story plays the button turns red with a stop icon; tap it
   (or press BOOT) to stop playback.
-- While a story the chatbot plays runs (`self.story.play`), the screen goes
+- While a story runs (the Stories app, or `self.story.play`), the screen goes
   dark after 15 seconds without a touch (Settings can turn this off). The story keeps playing; a touch or
   BOOT lights the screen again without doing anything else, and the screen
   comes back on by itself when the story ends.
