@@ -144,6 +144,18 @@ Until then the Clock has no time.
   A wrong pick turns red and can be retried, but only a right first try
   scores; a right pick says the word. Words are not spoken during a
   conversation.
+  The app keeps track of learning (`main/apps/english_progress.*` with a host
+  test, NVS namespace `english`):
+  - *Stars*: each topic's tile shows its best round in any game: one star from
+    5 of 10, two from 8, three for all 10.
+  - *Hard words*: a word missed at the first try comes up first in the next
+    rounds of any topic and game that has it (up to six a round), until it is
+    right at the first try twice. The latest 80 are kept.
+  - *Days in a row*: a day counts when a round is finished; the menu's top bar
+    shows the number, and from two days the result does too. The date comes
+    from the server when the chatbot connects: a round finished before that
+    counts for the day the clock is set, unless the device restarts first.
+  Topics are kept by name, so renaming one resets its stars.
   The word clips and pictures live in `main/apps/english_assets/` and are
   packed into the assets partition: clips (about 2 KB each) from
   `scripts/gen_english_audio.py` (edge-tts, voice `en-US-JennyNeural`, 20%

@@ -223,7 +223,55 @@ static void TestSpelling() {
     CHECK(topics_with_spelling >= TopicCount() / 2);
 }
 
+static void TestHard() {
+    // Hard words are among the ten questions, up to kMaxHard of them.
+    uint8_t hard[Quiz::kMaxWords] = {};
+    for (int i : {3, 17, 20, 31}) hard[i] = 1;
+    Quiz quiz;
+    for (int round = 0; round < 50; ++round) {
+        quiz.Start(Quiz::kMaxWords, TestRandom, nullptr, hard);
+        std::set<int> asked;
+        do {
+            CHECK(asked.insert(quiz.Asked()).second);
+            for (int i = 0; i < Quiz::kChoices; ++i) quiz.Answer(i);
+        } while (quiz.Next());
+        for (int i : {3, 17, 20, 31}) CHECK(asked.count(i) == 1);
+    }
+    // All hard, or a topic smaller than a round: no hang, no word twice in a row.
+    for (int i = 0; i < Quiz::kMaxWords; ++i) hard[i] = 1;
+    for (int count : {3, 7, 12, Quiz::kMaxWords}) {
+        quiz.Start(count, TestRandom, nullptr, hard);
+        int previous = -1;
+        do {
+            CHECK(quiz.Asked() != previous);
+            previous = quiz.Asked();
+            for (int i = 0; i < Quiz::kChoices; ++i) quiz.Answer(i);
+        } while (quiz.Next());
+    }
+
+    const Word words[] = {{"I'm", ""}, {"cat", ""}, {"dog", ""}, {"cow", ""}, {"pig", ""},
+                          {"hen", ""}, {"ant", ""}, {"bee", ""}, {"fox", ""}, {"rat", ""},
+                          {"owl", ""}, {"bat", ""}, {"elk", ""}, {"emu", ""}, {"ape", ""}};
+    uint8_t one[15] = {};
+    one[14] = 1;
+    Spelling spelling;
+    for (int round = 0; round < 50; ++round) {
+        spelling.Start(words, 15, false, TestRandom, one);
+        bool found = false;
+        do {
+            found = found || spelling.Asked() == 14;
+            const bool right = spelling.Answer(0) == Spelling::Result::kRight;
+            CHECK(spelling.FirstTry() == right);
+            spelling.Answer(1);
+            spelling.Answer(2);
+            CHECK(spelling.FirstTry() == right);
+        } while (spelling.Next());
+        CHECK(found);
+    }
+}
+
 int main() {
+    TestHard();
     TestTopics();
     TestGroups();
     TestSpelling();

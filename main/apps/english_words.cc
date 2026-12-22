@@ -455,6 +455,28 @@ constexpr Topic kTopics[] = {
 
 }  // namespace
 
+namespace {
+
+// Brings hard words into the first `front` places of a shuffled order, up to
+// Quiz::kMaxHard there, each to a random place held by another word.
+void BringHardForward(int* order, int count, int front, const uint8_t* hard, Quiz::Random random) {
+    front = front < count ? front : count;
+    int in_front = 0;
+    for (int i = 0; i < front; ++i)
+        in_front += hard[order[i]] != 0 ? 1 : 0;
+    for (int i = front; i < count && in_front < Quiz::kMaxHard && in_front < front; ++i) {
+        if (hard[order[i]] == 0)
+            continue;
+        int to = static_cast<int>(random() % front);
+        while (hard[order[to]] != 0)
+            to = (to + 1) % front;
+        std::swap(order[i], order[to]);
+        ++in_front;
+    }
+}
+
+}  // namespace
+
 int TopicCount() { return static_cast<int>(std::size(kTopics)); }
 
 const Topic& GetTopic(int index) { return kTopics[index]; }
@@ -471,12 +493,14 @@ int Quiz::CountGroups(const uint8_t* groups, int word_count) {
     return count;
 }
 
-void Quiz::Start(int word_count, Random random, const uint8_t* groups) {
+void Quiz::Start(int word_count, Random random, const uint8_t* groups, const uint8_t* hard) {
     random_ = random;
     word_count_ = word_count < kChoices ? kChoices : word_count > kMaxWords ? kMaxWords : word_count;
     has_groups_ = groups != nullptr && CountGroups(groups, word_count_) >= kChoices;
     for (int i = 0; i < word_count_ && has_groups_; ++i)
         groups_[i] = groups[i];
+    for (int i = 0; i < word_count_; ++i)
+        hard_[i] = hard != nullptr ? hard[i] : 0;
     question_ = 0;
     score_ = 0;
     Shuffle();
@@ -488,6 +512,7 @@ void Quiz::Shuffle() {
     for (int i = word_count_ - 1; i > 0; --i) {
         std::swap(order_[i], order_[random_() % (i + 1)]);
     }
+    BringHardForward(order_, word_count_, kQuestions - question_, hard_, random_);
     next_in_order_ = 0;
 }
 
@@ -569,7 +594,8 @@ int Spelling::CountFitting(const Word* words, int count) {
     return fitting;
 }
 
-void Spelling::Start(const Word* words, int count, bool keep_first, Random random) {
+void Spelling::Start(const Word* words, int count, bool keep_first, Random random,
+                     const uint8_t* hard) {
     words_ = words;
     random_ = random;
     keep_first_ = keep_first;
@@ -578,6 +604,8 @@ void Spelling::Start(const Word* words, int count, bool keep_first, Random rando
         if (Fits(words[i].en))
             fitting_[fitting_count_++] = i;
     }
+    for (int i = 0; i < Quiz::kMaxWords; ++i)
+        hard_[i] = hard != nullptr && i < count ? hard[i] : 0;
     question_ = 0;
     score_ = 0;
     word_ = -1;
@@ -591,6 +619,7 @@ void Spelling::Shuffle() {
     for (int i = fitting_count_ - 1; i > 0; --i) {
         std::swap(order_[i], order_[random_() % (i + 1)]);
     }
+    BringHardForward(order_, fitting_count_, kQuestions - question_, hard_, random_);
     // Not the same word twice in a row across a reshuffle.
     if (fitting_count_ > 1 && order_[0] == word_)
         std::swap(order_[0], order_[fitting_count_ - 1]);

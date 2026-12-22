@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,7 +16,10 @@
 #include "assets/lang_config.h"
 #include "english_words.h"
 #include "material_symbols.h"
+#include "settings.h"
 #include "ui_helpers.h"
+
+LV_FONT_DECLARE(font_material_symbols_16_4);
 
 namespace apps {
 
@@ -33,6 +37,25 @@ constexpr uint32_t kStarColor = 0xFFCA28;
 constexpr int kPicture = 104;     // Card picture diameter
 constexpr int kButtonRow = 56;    // Bottom buttons height
 constexpr uint32_t kNextQuestionMs = 1500;  // Time to hear the word
+
+constexpr const char* kSettingsNamespace = "english";
+
+// Today as a day number, or 0 until the server has set the clock.
+int Today() {
+    const std::time_t seconds = std::time(nullptr);
+    std::tm local = {};
+    localtime_r(&seconds, &local);
+    if (local.tm_year + 1900 < 2025)
+        return 0;
+    return english::Progress::DayNumber(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+}
+
+std::string StarText(int count) {
+    std::string text;
+    for (int i = 0; i < count; ++i)
+        text += MATERIAL_SYMBOLS_STAR;
+    return text;
+}
 
 uint32_t HardwareRandom() { return esp_random(); }
 
@@ -271,9 +294,15 @@ private:
 // (pick the missing letter).
 class EnglishView {
 public:
-    EnglishView(lv_obj_t* parent, const Topic& topic, std::function<void()> on_back,
+    // `on_round` runs when a round ends, with its stars already in `progress`.
+    EnglishView(lv_obj_t* parent, const Topic& topic, english::Progress& progress,
+                std::function<void()> on_round, std::function<void()> on_back,
                 std::function<void()> on_talk)
-        : topic_(topic), on_back_(std::move(on_back)), on_talk_(std::move(on_talk)) {
+        : topic_(topic),
+          progress_(progress),
+          on_round_(std::move(on_round)),
+          on_back_(std::move(on_back)),
+          on_talk_(std::move(on_talk)) {
         root_ = lv_obj_create(parent);
         PlainBox(root_);
         lv_obj_set_size(root_, lv_pct(100), lv_pct(100));
@@ -303,12 +332,17 @@ private:
     enum class Mode { kCards, kGames, kQuiz, kListen, kSpell };
 
     const Topic& topic_;
+    english::Progress& progress_;
+    std::function<void()> on_round_;
     std::function<void()> on_back_;
     std::function<void()> on_talk_;
     lv_obj_t* root_ = nullptr;
     lv_obj_t* title_ = nullptr;
     lv_obj_t* info_ = nullptr;
     lv_obj_t* result_ = nullptr;  // A round's score, over the game
+    lv_obj_t* result_stars_ = nullptr;
+    lv_obj_t* result_missing_ = nullptr;
+    uint8_t hard_[Quiz::kMaxWords] = {};  // Words to ask more often
     lv_timer_t* timer_ = nullptr;
     void (EnglishView::*after_)() = nullptr;  // What the timer runs
     Mode mode_ = Mode::kCards;
@@ -529,7 +563,18 @@ private:
         lv_obj_set_style_text_align(result_, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_bg_color(result_, lv_color_hex(kRightColor), 0);
         lv_obj_set_style_bg_opa(result_, LV_OPA_COVER, 0);
-        lv_obj_set_style_pad_all(result_, 16, 0);
+        lv_obj_set_style_pad_all(result_, 12, 0);
+        // The round's stars above the text: a row for the earned and the missing.
+        lv_obj_set_style_pad_top(result_, 50, 0);
+        lv_obj_t* row = lv_obj_create(result_);
+        PlainBox(row);
+        lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+        lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_align(row, LV_ALIGN_TOP_MID, 0, -42);
+        result_stars_ = MakeIconLabel(row, "", kStarColor);
+        result_missing_ = MakeIconLabel(row, "", 0x1B5E20);
         lv_obj_set_style_radius(result_, 12, 0);
         lv_obj_add_flag(result_, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_flag(result_, LV_OBJ_FLAG_HIDDEN);
@@ -627,11 +672,28 @@ private:
         }
     }
 
+    // Marks the words to ask more often in the next round.
+    const uint8_t* HardWords() {
+        for (int i = 0; i < std::min(topic_.count, Quiz::kMaxWords); ++i)
+            hard_[i] = progress_.IsHard(topic_.words[i].en) ? 1 : 0;
+        return hard_;
+    }
+
     void ShowResult(int score, int questions) {
+        const int stars = english::Progress::StarsFor(score, questions);
+        progress_.AddStars(topic_.name, stars);
+        on_round_();
         const char* praise = score == questions            ? "Xuất sắc!"
                              : score * 10 >= questions * 7 ? "Giỏi lắm!"
                                                            : "Cố lên nhé!";
-        lv_label_set_text_fmt(result_, "%s\n%d/%d\nChạm để chơi lại", praise, score, questions);
+        const int days = progress_.Streak(Today());
+        std::string row;
+        if (days >= 2)
+            row = "\nHọc " + std::to_string(days) + " ngày liền!";
+        lv_label_set_text_fmt(result_, "%s %d/%d%s\nChạm để chơi lại", praise, score, questions,
+                              row.c_str());
+        lv_label_set_text(result_stars_, StarText(stars).c_str());
+        lv_label_set_text(result_missing_, StarText(english::Progress::kMaxStars - stars).c_str());
         lv_obj_remove_flag(result_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(result_);
         lv_label_set_text_fmt(info_, "%d/%d", score, questions);
@@ -642,7 +704,7 @@ private:
 
     void StartQuiz() {
         Show(Mode::kQuiz, "Đố vui");
-        quiz_state_.Start(topic_.count, HardwareRandom);
+        quiz_state_.Start(topic_.count, HardwareRandom, nullptr, HardWords());
         ShowQuestion();
     }
 
@@ -674,6 +736,7 @@ private:
                 return;
             case Quiz::Result::kRight:
                 lv_obj_set_style_bg_color(choices_[choice], lv_color_hex(kRightColor), 0);
+                progress_.Answered(topic_.words[quiz_state_.Asked()].en, quiz_state_.FirstTry());
                 // Hear the word just found (instead of the success chime).
                 SayWord(topic_.words[quiz_state_.Asked()].en);
                 After(&EnglishView::NextQuestion);
@@ -692,7 +755,7 @@ private:
 
     void StartListen() {
         Show(Mode::kListen, "Nghe và chọn");
-        listen_state_.Start(topic_.count, HardwareRandom, look_groups_);
+        listen_state_.Start(topic_.count, HardwareRandom, look_groups_, HardWords());
         ShowListen();
     }
 
@@ -714,6 +777,8 @@ private:
                 return;
             case Quiz::Result::kRight:
                 listen_pictures_[choice]->Mark(kRightColor);
+                progress_.Answered(topic_.words[listen_state_.Asked()].en,
+                                   listen_state_.FirstTry());
                 SayWord(topic_.words[listen_state_.Asked()].en);
                 After(&EnglishView::NextListen);
                 return;
@@ -731,7 +796,7 @@ private:
 
     void StartSpell() {
         Show(Mode::kSpell, "Điền chữ");
-        spell_state_.Start(topic_.words, topic_.count, keep_first_, HardwareRandom);
+        spell_state_.Start(topic_.words, topic_.count, keep_first_, HardwareRandom, HardWords());
         ShowSpell();
     }
 
@@ -767,6 +832,7 @@ private:
             case Quiz::Result::kRight:
                 lv_obj_set_style_bg_color(letters_[choice], lv_color_hex(kRightColor), 0);
                 ShowSpellWord(true);
+                progress_.Answered(topic_.words[spell_state_.Asked()].en, spell_state_.FirstTry());
                 SayWord(topic_.words[spell_state_.Asked()].en);
                 After(&EnglishView::NextSpell);
                 return;
@@ -784,7 +850,54 @@ private:
 EnglishApp::EnglishApp(std::function<void()> on_exit, std::function<void()> on_talk)
     : on_exit_(std::move(on_exit)), on_talk_(std::move(on_talk)) {
     screen_ = MakeScreen();
+    {
+        Settings settings(kSettingsNamespace);
+        progress_.Load(settings.GetString("hard"), settings.GetString("stars"),
+                       settings.GetInt("last_day"), settings.GetInt("streak"));
+    }
     BuildMenu();
+    RefreshMenu();
+    // The clock is set when the chatbot connects, maybe long after a round.
+    lv_timer_create(
+        [](lv_timer_t* t) {
+            auto* self = static_cast<EnglishApp*>(lv_timer_get_user_data(t));
+            if (self->day_pending_ && Today() != 0) {
+                self->MarkStudied();
+                self->SaveProgress();
+                self->RefreshMenu();
+            }
+        },
+        10000, this);
+}
+
+void EnglishApp::MarkStudied() {
+    const int today = Today();
+    day_pending_ = today == 0;
+    if (today != 0)
+        progress_.StudiedOn(today);
+}
+
+void EnglishApp::SaveProgress() {
+    // NVS skips values that have not changed.
+    Settings settings(kSettingsNamespace, true);
+    settings.SetString("hard", progress_.SaveHard());
+    settings.SetString("stars", progress_.SaveStars());
+    settings.SetInt("last_day", progress_.last_day());
+    settings.SetInt("streak", progress_.streak());
+}
+
+void EnglishApp::RefreshMenu() {
+    const int days = progress_.Streak(Today());
+    if (days > 0)
+        lv_label_set_text_fmt(streak_label_, "%d ngày", days);
+    else
+        lv_label_set_text(streak_label_, "");
+    for (int i = 0; i < english::TopicCount(); ++i) {
+        const int stars = progress_.Stars(english::GetTopic(i).name);
+        lv_label_set_text(stars_[i].earned, StarText(stars).c_str());
+        lv_label_set_text(stars_[i].missing,
+                          StarText(english::Progress::kMaxStars - stars).c_str());
+    }
 }
 
 EnglishApp::~EnglishApp() = default;
@@ -797,6 +910,9 @@ void EnglishApp::BuildMenu() {
 
     lv_obj_t* bar = MakeTopBar(menu_, MATERIAL_SYMBOLS_HOME, [this]() { on_exit_(); });
     lv_obj_align(MakeText(bar, "English"), LV_ALIGN_LEFT_MID, kTopBarTitleLeft, 0);
+    // Days in a row with a finished round.
+    streak_label_ = MakeText(bar, "", kStarColor);
+    lv_obj_align(streak_label_, LV_ALIGN_RIGHT_MID, -kRightReserve, 0);
 
     // Two columns of tiles in a list that scrolls under the top bar.
     lv_obj_t* list = lv_obj_create(menu_);
@@ -810,7 +926,7 @@ void EnglishApp::BuildMenu() {
 
     // A topic with pictures shows its first word's picture on the tile.
     covers_.assign(english::TopicCount(), lv_image_dsc_t{});
-    const int w = 148, h = 56, gap = 8, top = 4, picture = 44;
+    const int w = 148, h = 70, gap = 8, top = 4, picture = 44;
     for (int i = 0; i < english::TopicCount(); ++i) {
         const Topic& topic = english::GetTopic(i);
         lv_obj_t* tile = lv_button_create(list);
@@ -837,7 +953,24 @@ void EnglishApp::BuildMenu() {
         lv_obj_t* name = MakeText(tile, topic.name);
         lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_WRAP);
         lv_obj_set_width(name, w - 50);
-        lv_obj_align(name, LV_ALIGN_LEFT_MID, 48, 0);
+        lv_obj_align(name, LV_ALIGN_LEFT_MID, 48, -9);
+        // Its stars under the name, the missing ones a darker shade of the tile.
+        Stars stars;
+        const auto make_stars = [tile](lv_color_t color) {
+            lv_obj_t* label = lv_label_create(tile);
+            lv_obj_set_style_text_font(label, &font_material_symbols_16_4, 0);
+            lv_obj_set_style_text_color(label, color, 0);
+            lv_label_set_text(label, "");
+            return label;
+        };
+        stars.earned = make_stars(lv_color_hex(kStarColor));
+        stars.missing = make_stars(lv_color_darken(lv_color_hex(topic.color), LV_OPA_40));
+        lv_obj_align(stars.earned, LV_ALIGN_BOTTOM_LEFT, 48, -3);
+        // Three 16 px glyphs in all, the missing ones ending the row.
+        lv_obj_align(stars.missing, LV_ALIGN_BOTTOM_LEFT, 48, -3);
+        lv_obj_set_width(stars.missing, 16 * english::Progress::kMaxStars);
+        lv_obj_set_style_text_align(stars.missing, LV_TEXT_ALIGN_RIGHT, 0);
+        stars_.push_back(stars);
         BindClick(tile, [this, i]() { OpenTopic(i); });
     }
 }
@@ -845,7 +978,11 @@ void EnglishApp::BuildMenu() {
 void EnglishApp::OpenTopic(int topic) {
     lv_obj_add_flag(menu_, LV_OBJ_FLAG_HIDDEN);
     view_ = std::make_unique<EnglishView>(
-        screen_, english::GetTopic(topic),
+        screen_, english::GetTopic(topic), progress_,
+        [this]() {
+            MarkStudied();
+            SaveProgress();
+        },
         [this]() {
             // Runs inside the back button's click event, and closing the topic
             // deletes that button, so finish the event first.
@@ -855,7 +992,11 @@ void EnglishApp::OpenTopic(int topic) {
 }
 
 void EnglishApp::CloseView() {
-    view_.reset();
+    if (view_ != nullptr) {
+        view_.reset();
+        SaveProgress();  // Words missed in a round left halfway
+    }
+    RefreshMenu();
     lv_obj_remove_flag(menu_, LV_OBJ_FLAG_HIDDEN);
 }
 

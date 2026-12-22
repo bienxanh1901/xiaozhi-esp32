@@ -54,7 +54,11 @@ public:
     // With `groups` (one per word), the words on the buttons are from different
     // groups: for a game that shows pictures, words that look alike share a
     // group. There must be at least kChoices groups (CountGroups()).
-    void Start(int word_count, Random random, const uint8_t* groups = nullptr);
+    // With `hard` (one per word, nonzero for a word often missed), those words
+    // come up first: up to kMaxHard of them among the round's questions.
+    void Start(int word_count, Random random, const uint8_t* groups = nullptr,
+               const uint8_t* hard = nullptr);
+    static constexpr int kMaxHard = 6;  // The rest of a round is other words
     static int CountGroups(const uint8_t* groups, int word_count);
     // After kRight the question stays answered (so it can be shown) until Next().
     Result Answer(int choice);
@@ -66,6 +70,8 @@ public:
     bool Answered() const { return answered_; }
     int Choice(int i) const { return choices_[i]; }  // Word index on button i
     bool Tried(int i) const { return tried_[i]; }
+    // The question was answered right at the first try.
+    bool FirstTry() const { return answered_ && !missed_; }
     int Score() const { return score_; }
     bool IsOver() const { return question_ >= kQuestions; }
 
@@ -74,6 +80,7 @@ private:
     int word_count_ = 0;
     uint8_t groups_[kMaxWords] = {};
     bool has_groups_ = false;
+    uint8_t hard_[kMaxWords] = {};
     int order_[kMaxWords] = {};
     int next_in_order_ = 0;
     int question_ = 0;
@@ -104,8 +111,9 @@ public:
     static int CountFitting(const Word* words, int count);
 
     // `words` must have at least one that fits. With `keep_first` the first
-    // letter is never the missing one (the picture shows it).
-    void Start(const Word* words, int count, bool keep_first, Random random);
+    // letter is never the missing one (the picture shows it). `hard` as in Quiz.
+    void Start(const Word* words, int count, bool keep_first, Random random,
+               const uint8_t* hard = nullptr);
     Result Answer(int choice);
     bool Next();
 
@@ -115,6 +123,8 @@ public:
     char Choice(int i) const { return choices_[i]; }  // In the word's case
     bool Tried(int i) const { return tried_[i]; }
     bool Answered() const { return answered_; }
+    // The question was answered right at the first try.
+    bool FirstTry() const { return answered_ && !missed_; }
     int Score() const { return score_; }
     bool IsOver() const { return question_ >= kQuestions; }
 
@@ -124,6 +134,7 @@ private:
     bool keep_first_ = false;
     int fitting_[Quiz::kMaxWords] = {};
     int fitting_count_ = 0;
+    uint8_t hard_[Quiz::kMaxWords] = {};
     int order_[Quiz::kMaxWords] = {};
     int next_in_order_ = 0;
     int question_ = 0;
