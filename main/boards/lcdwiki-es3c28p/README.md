@@ -12,7 +12,7 @@ does not. Touch is detected at startup and skipped when absent.
 | Item | Value |
 |------|-------|
 | SoC | ESP32-S3, 16 MB flash, 8 MB OPI PSRAM |
-| Display | 2.8" IPS, 240x320, ILI9341V over SPI (SPI2 on its IO MUX pins, 80 MHz) |
+| Display | 2.8" IPS, 240x320, ILI9341V over SPI (SPI2 on its IO MUX pins, 40 MHz; 80 MHz garbles it) |
 | Touch | FT6336G capacitive, I2C 0x38 (ES3C28P only) |
 | Audio | ES8311 codec, MEMS microphone, speaker amplifier |
 | Other | RGB LED, MicroSD, battery charging with voltage ADC |
