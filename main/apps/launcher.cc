@@ -220,12 +220,17 @@ void Launcher::BuildHomeScreen() {
 }
 
 void Launcher::SetSettingsHooks(apps::SettingsHooks hooks) {
+    clock_->SetHooks(hooks);
     settings_->SetHooks(std::move(hooks));
 }
 
 void Launcher::SetCharging(bool charging) { settings_->SetCharging(charging); }
 
 bool Launcher::IsTellingStories() const { return stories_->Telling(); }
+
+bool Launcher::KeepsScreenOn() const {
+    return clock_->AlarmRinging() || (current_ == App::kClock && !clock_->NightLightOn());
+}
 
 void Launcher::BuildMusicScreen() {
     music_screen_ = MakeScreen();
@@ -702,6 +707,7 @@ void Launcher::SyncTextFont() {
     // The top layer is no screen: its notes are set one by one.
     lv_obj_set_style_text_font(time_up_panel_, font->font(), 0);
     lv_obj_set_style_text_font(play_note_, font->font(), 0);
+    clock_->SetTextFont(font->font());
     text_font_ = std::move(font);
 }
 

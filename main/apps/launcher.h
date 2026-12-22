@@ -78,6 +78,9 @@ public:
 
     // The Stories app is playing a story, or about to go on to the next one.
     bool IsTellingStories() const;
+    // The screen should not go dark by itself: the clock is shown (unless the
+    // night light is on), or the alarm rings.
+    bool KeepsScreenOn() const;
 
     // BOOT button: play/pause in the Music app. Returns false when the press
     // should go to the chatbot instead.

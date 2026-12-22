@@ -175,11 +175,27 @@ Until then the Clock has no time.
   -, as at school), decimals, C to clear and a delete key. The line above the
   sum shows the answer so far; dividing by 0 shows a message. The rules are in
   `main/apps/calculator.*` with a host test. A wake word opens the chatbot.
-- **Clock**: the time and the date in Vietnamese, from the clock the server
-  sets when the chatbot connects ("Chưa có giờ" until then), and a countdown timer with 1, 3,
-  5 and 10 minute buttons, start/pause and reset. At the end 00:00 blinks and
-  a chime plays a few times. A wake word opens the chatbot; the timer keeps
-  running meanwhile, but it stops when the app is left for another one.
+- **Clock**: three pages, picked with the icons in the top bar.
+  - *Timer*: the time and the date in Vietnamese, from the clock the server
+    sets when the chatbot connects ("Chưa có giờ" until then), and a countdown
+    timer with 1, 3, 5 and 10 minute buttons, start/pause and reset. At the end
+    00:00 blinks and a chime plays a few times. A wake word opens the chatbot;
+    the timer keeps running meanwhile, but it stops when the app is left for
+    another one.
+  - *Alarm*: one daily alarm, hour and minute (steps of 5) with arrows, every
+    day or Monday to Friday, and a switch. It rings over any app, also with
+    the board asleep or a story's screen dark (it lights the screen): a chime
+    every 2 seconds for 3 minutes, at volume 60 at least (put back after),
+    with "Báo lại 5 phút" and "Tắt". It needs the clock from the server, and
+    only rings when the chatbot is not talking.
+  - *Night light*: the RGB LED as a soft light, in amber, pink, blue or green,
+    for 30 minutes, an hour or all night (until the alarm rings or it is
+    turned off). The chatbot's states still show on the LED while it talks.
+    With the night light on, the screen goes dark by itself as on other
+    pages; otherwise the Clock app keeps the screen on.
+  The alarm, the night light's colour and length are saved in NVS `alarm`
+  (`on`, `time` in minutes after midnight, `weekdays`, `nl_color`, `nl_len`);
+  the night light itself starts off after a restart.
 - **Draw**: finger painting on a white page with seven colors, an eraser,
   three brush sizes (the button with the dot) and a button that clears the
   page. The page stays until cleared or the device restarts; it is kept in
@@ -216,8 +232,9 @@ Until then the Clock has no time.
 The touch driver bridges gaps of up to 160 ms in a held touch, which some
 panels drop several times a second, so one tap is one press.
 
-The Clock, Draw and Piano logic (`main/apps/app_logic.*`) and the play time
-(`main/apps/play_time.*`) have host tests.
+The Clock, Draw and Piano logic (`main/apps/app_logic.*`), the alarm
+(`main/apps/alarm_logic.*`) and the play time (`main/apps/play_time.*`) have
+host tests.
 
 The SD card must be FAT32. File names may use Vietnamese and other non-ASCII
 characters (the board enables UTF-8 file names).

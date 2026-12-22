@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <string>
 
@@ -23,6 +24,12 @@ struct SettingsHooks {
     std::function<void(bool)> set_story_screen_off;
     // Opens WiFi configuration (the device restarts into it).
     std::function<void()> wifi_setup;
+
+    // Not settings, but the board too: the Clock app's alarm lights the
+    // screen if the board sleeps, and its night light uses the board's light.
+    std::function<void()> wake_up;
+    // `rgb` as 0xRRGGBB; ignored when off.
+    std::function<void(bool on, uint32_t rgb)> set_night_light;
 };
 
 /**

@@ -85,6 +85,37 @@ private:
     i2c_master_dev_handle_t dev_;
 };
 
+// The RGB light shows the chatbot's state. While the chatbot is idle it can be
+// the Clock app's night light instead, dimmed to a soft glow.
+class NightLightLed : public SingleLed {
+public:
+    explicit NightLightLed(gpio_num_t gpio) : SingleLed(gpio) {}
+
+    // From the main task, like the state changes.
+    void SetNightLight(bool on, uint32_t rgb) {
+        night_on_ = on;
+        rgb_ = rgb;
+        OnStateChanged();
+    }
+
+    void OnStateChanged() override {
+        if (night_on_ && Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
+            const auto dim = [](uint32_t value) {
+                return static_cast<uint8_t>((value & 0xFF) * kLevel / 255);
+            };
+            SetColor(dim(rgb_ >> 16), dim(rgb_ >> 8), dim(rgb_));
+            TurnOn();
+            return;
+        }
+        SingleLed::OnStateChanged();
+    }
+
+private:
+    static constexpr uint32_t kLevel = 40;  // Of 255: the states use 2 to 16
+    bool night_on_ = false;
+    uint32_t rgb_ = 0;
+};
+
 class LcdwikiEs3c28pBoard : public WifiBoard {
 private:
     Button boot_button_;
@@ -124,7 +155,8 @@ private:
 
     // Asleep by itself after a few minutes (Settings, 2 by default, 0 never)
     // with nothing going on: no touch or BOOT, the chatbot idle, no song or
-    // story playing, and not on the clock. Saved in NVS "power".
+    // story playing, not on the clock (unless the night light is on) and no
+    // alarm ringing. Saved in NVS "power".
     std::atomic<int> auto_sleep_minutes_{2};
     std::atomic<int64_t> last_activity_ms_{0};
 
@@ -206,7 +238,7 @@ private:
         const bool busy = touch_down_ || app.GetDeviceState() != kDeviceStateIdle ||
                           (music_player_ != nullptr &&
                            music_player_->GetState() == LocalMusicPlayer::State::kPlaying) ||
-                          (launcher_ != nullptr && launcher_->current() == Launcher::App::kClock);
+                          (launcher_ != nullptr && launcher_->KeepsScreenOn());
         const int64_t now_ms = esp_timer_get_time() / 1000;
         const int minutes = auto_sleep_minutes_;
         if (busy || last_activity_ms_ == 0 || minutes <= 0) {
@@ -554,6 +586,17 @@ private:
         hooks.wifi_setup = [this]() {
             Application::GetInstance().Schedule([this]() { EnterWifiConfigMode(); });
         };
+        // From the LVGL task, which holds the display lock.
+        hooks.wake_up = [this]() {
+            NoteActivity();
+            WakeFromSleep();
+            LightStoryScreen();
+        };
+        hooks.set_night_light = [this](bool on, uint32_t rgb) {
+            Application::GetInstance().Schedule([this, on, rgb]() {
+                static_cast<NightLightLed*>(GetLed())->SetNightLight(on, rgb);
+            });
+        };
         launcher_->SetSettingsHooks(std::move(hooks));
         lv_obj_delete(boot_cover_);
         boot_cover_ = nullptr;
@@ -675,7 +718,7 @@ public:
     }
 
     virtual Led *GetLed() override {
-        static SingleLed led(BUILTIN_LED_GPIO);
+        static NightLightLed led(BUILTIN_LED_GPIO);
         return &led;
     }
 
