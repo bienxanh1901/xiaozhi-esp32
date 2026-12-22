@@ -174,16 +174,16 @@ void Launcher::BuildHomeScreen() {
         {MATERIAL_SYMBOLS_MUSIC_NOTE, "Piano", kPianoColor, App::kPiano},
         {MATERIAL_SYMBOLS_SETTINGS, "Settings", kSettingsColor, App::kSettings},
     };
-    // Up to three rows of four under the battery status.
+    // Three large tiles a row under the battery status; the screen scrolls
+    // up and down for the rows below.
     constexpr int kTileCount = sizeof(tiles) / sizeof(tiles[0]);
-    constexpr int kPerRow = 4;
-    constexpr int kRows = (kTileCount + kPerRow - 1) / kPerRow;
-    static_assert(kRows <= 3, "the home screen has room for three rows");
-    const int gap = 6, top = 50;
-    const int tile_h =
-        (lv_display_get_vertical_resolution(nullptr) - top - 4 - (kRows - 1) * gap) / kRows;
+    constexpr int kPerRow = 3;
+    const int gap = 8, top = 36, tile_h = 88;
     const int tile_w =
         (lv_display_get_horizontal_resolution(nullptr) - 16 - (kPerRow - 1) * gap) / kPerRow;
+    lv_obj_add_flag(home_screen_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(home_screen_, LV_DIR_VER);
+    lv_obj_set_style_pad_bottom(home_screen_, gap, 0);
     for (int i = 0; i < kTileCount; ++i) {
         lv_obj_t* tile = lv_button_create(home_screen_);
         lv_obj_set_size(tile, tile_w, tile_h);
@@ -201,17 +201,20 @@ void Launcher::BuildHomeScreen() {
         lv_obj_set_style_text_color(icon, lv_color_white(), 0);
         lv_label_set_text(icon, tiles[i].icon);
         // Drawn larger than the icon font (30 px): what a child finds an app by.
-        lv_obj_set_style_transform_scale(icon, 256 * 128 / 100, 0);
+        lv_obj_set_style_transform_scale(icon, 256 * 170 / 100, 0);
         lv_obj_set_style_transform_pivot_x(icon, lv_pct(50), 0);
         lv_obj_set_style_transform_pivot_y(icon, lv_pct(50), 0);
         lv_obj_align(icon, LV_ALIGN_CENTER, 0, -tile_h / 6);
 
         lv_obj_t* name = lv_label_create(tile);
-        // The theme font is too wide for "Calculator" with four in a row.
+        // The theme font is too wide for "Calculator" in a tile.
         lv_obj_set_style_text_font(name, &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(name, lv_color_white(), 0);
         lv_label_set_text(name, tiles[i].name);
-        lv_obj_align(name, LV_ALIGN_CENTER, 0, tile_h / 4 + 3);
+        lv_obj_set_style_transform_scale(name, 256 * 120 / 100, 0);
+        lv_obj_set_style_transform_pivot_x(name, lv_pct(50), 0);
+        lv_obj_set_style_transform_pivot_y(name, lv_pct(50), 0);
+        lv_obj_align(name, LV_ALIGN_CENTER, 0, tile_h / 4 + 6);
 
         const App app = tiles[i].app;
         BindClick(tile, [this, app]() { Show(app); });

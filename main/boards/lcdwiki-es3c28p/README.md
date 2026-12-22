@@ -36,14 +36,14 @@ does not. Touch is detected at startup and skipped when absent.
 
 On boards with touch (ES3C28P) the device powers on to a welcome screen
 (a robot face, "hello" and "please wait"). Once startup is done it opens a home
-screen with ten apps; when activation or WiFi setup needs the user, the
-chatbot screen opens instead. The board sleeps after a while with nothing
-going on (two minutes by default, see Settings): no touch or BOOT, the chatbot
-idle (not listening, speaking or playing a song or story), no SD card song
-playing, and the Clock app not open. Asleep, the screen is black with the
-backlight off and the chatbot, wake word and microphone stop. A touch
-anywhere or BOOT wakes it on the screen it slept on; the waking touch presses
-nothing. The apps are
+screen with ten apps, three large tiles a row (swipe up for the rest); when
+activation or WiFi setup needs the user, the chatbot screen opens instead.
+The board sleeps after a while with nothing going on (two minutes by default,
+see Settings): no touch or BOOT, the chatbot idle (not listening, speaking or
+playing a song or story), no SD card song playing, and the Clock app not open.
+Asleep, the screen is black with the backlight off and the chatbot, wake word
+and microphone stop. A touch anywhere or BOOT wakes it on the screen it slept
+on; the waking touch presses nothing. The apps are
 (`main/apps/launcher.*`):
 
 The board starts offline (`CONFIG_NETWORK_ON_DEMAND`): WiFi, the update check
