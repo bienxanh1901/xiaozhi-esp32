@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <utility>
 
 #include <esp_app_desc.h>
+#include <esp_random.h>
 
 #include "application.h"
 #include "assets/lang_config.h"
@@ -55,13 +58,18 @@ void PlayBeep() {
 
 }  // namespace
 
-SettingsApp::SettingsApp(std::function<void()> on_exit) : on_exit_(std::move(on_exit)) {
+SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
+                         std::function<void()> on_play_time_changed)
+    : on_exit_(std::move(on_exit)),
+      play_time_(play_time),
+      on_play_time_changed_(std::move(on_play_time_changed)) {
     screen_ = MakeScreen();
     lv_obj_t* bar = MakeTopBar(screen_, MATERIAL_SYMBOLS_HOME, [this]() { on_exit_(); });
     lv_obj_align(MakeText(bar, "Cài đặt"), LV_ALIGN_LEFT_MID, kTopBarTitleLeft, 0);
 
     // The settings in a column that scrolls under the top bar.
     lv_obj_t* list = lv_obj_create(screen_);
+    list_ = list;
     PlainBox(list);
     lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
@@ -135,6 +143,8 @@ SettingsApp::SettingsApp(std::function<void()> on_exit) : on_exit_(std::move(on_
             hooks_.set_story_screen_off(lv_obj_has_state(story_switch_, LV_STATE_CHECKED));
     });
 
+    BuildPlayCard(list);
+
     // Sleep now and WiFi setup. Sleep shows only while charging; hidden, it
     // takes no room.
     actions_card_ = lv_obj_create(list);
@@ -167,7 +177,162 @@ SettingsApp::SettingsApp(std::function<void()> on_exit) : on_exit_(std::move(on_
     lv_obj_set_width(info_label_, lv_pct(100));
     lv_label_set_long_mode(info_label_, LV_LABEL_LONG_MODE_WRAP);
 
+    BuildLock();
     UpdateVisibility();
+}
+
+void SettingsApp::BuildPlayCard(lv_obj_t* list) {
+    // Minutes a day in the apps for play, and fifteen more for today.
+    lv_obj_t* card = MakeCard(list, "Giờ chơi Games, Draw, Piano", 140);
+    lv_obj_t* row = lv_obj_create(card);
+    PlainBox(row);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_size(row, lv_pct(100), 44);
+    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 38);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    for (int i = 0; i < PlayTime::kChoiceCount; ++i) {
+        const int minutes = PlayTime::kChoices[i];
+        char text[12];
+        if (minutes == 0)
+            snprintf(text, sizeof(text), "Tắt");
+        else
+            snprintf(text, sizeof(text), "%d ph", minutes);
+        play_buttons_[i] = MakeTextButton(row, text, 52, 42, [this, minutes]() {
+            play_time_->SetLimit(minutes);
+            on_play_time_changed_();
+            ShowPlayTime();
+        });
+    }
+    play_left_label_ = MakeText(card, "", kMutedText);
+    lv_obj_align(play_left_label_, LV_ALIGN_BOTTOM_LEFT, 14, -20);
+    char extra[24];
+    snprintf(extra, sizeof(extra), "+%d ph", PlayTime::kExtraMinutes);
+    play_extra_button_ = MakeTextButton(card, extra, 84, 42, [this]() {
+        play_time_->AddExtra();
+        on_play_time_changed_();
+        ShowPlayTime();
+    });
+    lv_obj_align(play_extra_button_, LV_ALIGN_BOTTOM_RIGHT, -8, -8);
+}
+
+void SettingsApp::ShowPlayTime() {
+    for (int i = 0; i < PlayTime::kChoiceCount; ++i) {
+        if (PlayTime::kChoices[i] == play_time_->limit_minutes())
+            lv_obj_add_state(play_buttons_[i], LV_STATE_CHECKED);
+        else
+            lv_obj_remove_state(play_buttons_[i], LV_STATE_CHECKED);
+    }
+    // Whole minutes, rounded up: "1 minute left" until the very end.
+    const int left = play_time_->limited() ? (play_time_->LeftSeconds() + 59) / 60 : -1;
+    if (left == shown_left_minutes_)
+        return;
+    shown_left_minutes_ = left;
+    if (left < 0) {
+        lv_label_set_text_fmt(play_left_label_, "Đã chơi %d phút", play_time_->used_seconds() / 60);
+    } else if (left == 0) {
+        lv_label_set_text(play_left_label_, "Hết giờ hôm nay");
+    } else {
+        lv_label_set_text_fmt(play_left_label_, "Còn %d phút", left);
+    }
+    if (play_time_->limited())
+        lv_obj_remove_flag(play_extra_button_, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(play_extra_button_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void SettingsApp::BuildLock() {
+    // Over the settings, under the top bar: home still leaves.
+    lock_ = lv_obj_create(screen_);
+    PlainBox(lock_);
+    lv_obj_set_style_bg_color(lock_, lv_color_hex(kBackground), 0);
+    lv_obj_set_style_bg_opa(lock_, LV_OPA_COVER, 0);
+    lv_obj_set_pos(lock_, 0, kTopBar);
+    lv_obj_set_size(lock_, lv_pct(100), LV_VER_RES - kTopBar);
+
+    constexpr int kKeyW = 52, kKeyH = 40, kGap = 4;
+    constexpr int kPadW = 3 * kKeyW + 2 * kGap;
+    const int left_w = LV_HOR_RES - kPadW - 3 * 8;
+
+    lv_obj_t* lock_icon = MakeIconLabel(lock_, MATERIAL_SYMBOLS_LOCK, kMutedText);
+    lv_obj_align(lock_icon, LV_ALIGN_TOP_LEFT, 8, 6);
+    lv_obj_t* title = MakeText(lock_, "Phụ huynh", kMutedText);
+    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 8, 42);
+    question_label_ = MakeText(lock_, "");
+    lv_obj_set_width(question_label_, left_w);
+    lv_obj_align(question_label_, LV_ALIGN_TOP_LEFT, 8, 70);
+
+    lv_obj_t* box = lv_obj_create(lock_);
+    PlainBox(box);
+    lv_obj_set_size(box, left_w, 40);
+    lv_obj_set_style_radius(box, 10, 0);
+    lv_obj_set_style_bg_color(box, lv_color_hex(kSurface), 0);
+    lv_obj_align(box, LV_ALIGN_TOP_LEFT, 8, 100);
+    answer_label_ = MakeText(box, "");
+    lv_obj_center(answer_label_);
+
+    hint_label_ = MakeText(lock_, "", 0xFF8A80);
+    lv_obj_align(hint_label_, LV_ALIGN_TOP_LEFT, 8, 148);
+
+    static const char* const kKeys[] = {"1", "2", "3", "4",   "5", "6",
+                                        "7", "8", "9", "Xoá", "0", "OK"};
+    for (int i = 0; i < 12; ++i) {
+        const char* key = kKeys[i];
+        lv_obj_t* button =
+            MakeTextButton(lock_, key, kKeyW, kKeyH, [this, key]() { KeyPressed(key); });
+        lv_obj_set_pos(button, LV_HOR_RES - 8 - kPadW + (i % 3) * (kKeyW + kGap),
+                       4 + (i / 3) * (kKeyH + kGap));
+        if (i == 11)
+            lv_obj_set_style_bg_color(button, lv_color_hex(kAccent), 0);
+    }
+    lv_obj_add_flag(lock_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void SettingsApp::NewPuzzle() {
+    puzzle_ = MakePuzzle(esp_random());
+    answer_.clear();
+    wrong_ = 0;
+    lv_label_set_text_fmt(question_label_, "%d x %d = ?", puzzle_.a, puzzle_.b);
+    lv_label_set_text(answer_label_, "");
+    lv_label_set_text(hint_label_, "");
+}
+
+void SettingsApp::KeyPressed(const char* key) {
+    if (strcmp(key, "Xoá") == 0) {
+        if (!answer_.empty())
+            answer_.pop_back();
+    } else if (strcmp(key, "OK") == 0) {
+        if (!answer_.empty() && atoi(answer_.c_str()) == puzzle_.answer()) {
+            lv_obj_add_flag(lock_, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_remove_flag(list_, LV_OBJ_FLAG_HIDDEN);
+            return;
+        }
+        // Three wrong answers: another sum, so guessing does not get there.
+        if (++wrong_ >= 3) {
+            NewPuzzle();
+        } else {
+            answer_.clear();
+        }
+        lv_label_set_text(hint_label_, "Chưa đúng");
+    } else if (answer_.size() < 4) {
+        answer_ += key;
+    }
+    lv_label_set_text(answer_label_, answer_.c_str());
+}
+
+void SettingsApp::OnShow() {
+    shown_left_minutes_ = -2;
+    if (play_time_->limited()) {
+        NewPuzzle();
+        lv_obj_remove_flag(lock_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(list_, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(lock_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(list_, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_scroll_to_y(list_, 0, LV_ANIM_OFF);
+    Refresh();
 }
 
 lv_obj_t* SettingsApp::MakeCard(lv_obj_t* list, const char* title, int height, lv_obj_t** value) {
@@ -293,6 +458,7 @@ void SettingsApp::Refresh() {
         }
     }
     ShowSleepChoice();
+    ShowPlayTime();
     if (hooks_.story_screen_off) {
         if (hooks_.story_screen_off())
             lv_obj_add_state(story_switch_, LV_STATE_CHECKED);

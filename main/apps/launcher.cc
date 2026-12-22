@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
 #include <utility>
 
 #include <esp_log.h>
@@ -16,6 +17,7 @@
 #include "display/lvgl_display/lvgl_theme.h"
 #include "draw_app.h"
 #include "english_app.h"
+#include "english_progress.h"
 #include "games_app.h"
 #include "material_symbols.h"
 #include "music/local_player.h"
@@ -43,6 +45,21 @@ constexpr uint32_t kPianoColor = 0x283593;
 constexpr uint32_t kSettingsColor = 0x455A64;
 constexpr uint32_t kStoriesColor = 0xAD1457;
 constexpr int kControlBar = 56;
+constexpr const char* kPlayTimeNamespace = "playtime";
+// Play time counts only while the child is touching the screen.
+constexpr uint32_t kPlayIdleMs = 60000;
+constexpr int64_t kTimeUpShowMs = 6000;
+constexpr int64_t kPlayNoteShowMs = 5000;
+
+// Today as a day number, or 0 until the server has set the clock.
+int Today() {
+    const std::time_t seconds = std::time(nullptr);
+    std::tm local = {};
+    localtime_r(&seconds, &local);
+    if (local.tm_year + 1900 < 2025)
+        return 0;
+    return english::Progress::DayNumber(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+}
 
 }  // namespace
 
@@ -71,9 +88,17 @@ Launcher::Launcher(Display* display, LocalMusicPlayer* player, std::string music
     clock_ = std::make_unique<ClockApp>([this]() { Show(App::kHome); });
     draw_ = std::make_unique<DrawApp>([this]() { Show(App::kHome); });
     piano_ = std::make_unique<PianoApp>([this]() { Show(App::kHome); });
-    settings_ = std::make_unique<SettingsApp>([this]() { Show(App::kHome); });
+    LoadPlayTime();
+    settings_ = std::make_unique<SettingsApp>([this]() { Show(App::kHome); }, &play_time_,
+                                              [this]() {
+                                                  SavePlayTime();
+                                                  // A new limit, or more time.
+                                                  if (play_time_.LeftSeconds() > 60)
+                                                      play_warned_ = false;
+                                              });
     stories_ = std::make_unique<StoriesApp>([this]() { Show(App::kHome); });
     BuildHomeButton();
+    BuildPlayNotices();
     SyncTextFont();
     lv_timer_create([](lv_timer_t* t) { static_cast<Launcher*>(lv_timer_get_user_data(t))->Tick(); },
                     150, this);
@@ -185,6 +210,8 @@ void Launcher::BuildHomeScreen() {
 
         const App app = tiles[i].app;
         BindClick(tile, [this, app]() { Show(app); });
+        if (IsPlayApp(app))
+            play_tiles_.push_back(tile);
     }
 }
 
@@ -290,6 +317,12 @@ void Launcher::BuildHomeButton() {
 }
 
 void Launcher::Show(App app) {
+    // Out of play time for today: the home screen says so instead.
+    const bool time_up = IsPlayApp(app) && play_time_.TimeUp();
+    if (time_up)
+        app = App::kHome;
+    if (IsPlayApp(current_) && app != current_)
+        SavePlayTime();
     // The chatbot must not talk over the music or a game, and a wake word heard
     // mid-game would pull the player out of it. It also frees CPU for both.
     const auto owns_speaker = [](App a) {
@@ -355,13 +388,14 @@ void Launcher::Show(App app) {
         screen = piano_->screen();
     if (app == App::kSettings) {
         screen = settings_->screen();
-        settings_->Refresh();
+        settings_->OnShow();
     }
     if (app == App::kStories) {
         screen = stories_->screen();
         stories_->OnShow();
     }
     lv_screen_load(screen);
+    ShowTimeUp(time_up);
     if (app == App::kChat) {
         lv_obj_remove_flag(home_button_, LV_OBJ_FLAG_HIDDEN);
     } else {
@@ -383,6 +417,107 @@ void Launcher::Show(App app) {
              : app == App::kStories    ? "stories"
                                        : "chat");
     if (on_app_changed_) on_app_changed_(app);
+}
+
+bool Launcher::IsPlayApp(App app) {
+    return app == App::kGames || app == App::kDraw || app == App::kPiano;
+}
+
+void Launcher::LoadPlayTime() {
+    Settings settings(kPlayTimeNamespace);
+    play_time_.Load(settings.GetInt("limit", 0), settings.GetInt("used", 0),
+                    settings.GetInt("day", 0));
+    ESP_LOGI(TAG, "Play time: limit %d min, played %d s on day %d", play_time_.limit_minutes(),
+             play_time_.used_seconds(), play_time_.day());
+}
+
+void Launcher::SavePlayTime() {
+    Settings settings(kPlayTimeNamespace, true);
+    settings.SetInt("limit", play_time_.limit_minutes());
+    settings.SetInt("used", play_time_.used_seconds());
+    settings.SetInt("day", play_time_.day());
+}
+
+void Launcher::BuildPlayNotices() {
+    // Over whichever screen is loaded, so they live on the top layer.
+    time_up_panel_ = lv_obj_create(lv_layer_top());
+    PlainBox(time_up_panel_);
+    lv_obj_set_size(time_up_panel_, 260, 132);
+    lv_obj_set_style_radius(time_up_panel_, 18, 0);
+    lv_obj_set_style_bg_color(time_up_panel_, lv_color_hex(kClockColor), 0);
+    lv_obj_set_style_bg_opa(time_up_panel_, LV_OPA_COVER, 0);
+    lv_obj_center(time_up_panel_);
+    lv_obj_add_flag(time_up_panel_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t* icon = MakeIconLabel(time_up_panel_, MATERIAL_SYMBOLS_SCHEDULE);
+    lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 12);
+    lv_obj_t* text = lv_label_create(time_up_panel_);
+    lv_obj_set_style_text_color(text, lv_color_white(), 0);
+    lv_obj_set_style_text_align(text, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_width(text, 240);
+    lv_label_set_long_mode(text, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_text(text, "Hết giờ chơi hôm nay rồi!\nMai chơi tiếp nhé.");
+    lv_obj_align(text, LV_ALIGN_BOTTOM_MID, 0, -14);
+    BindClick(time_up_panel_, [this]() { ShowTimeUp(false); });
+    lv_obj_add_flag(time_up_panel_, LV_OBJ_FLAG_HIDDEN);
+
+    play_note_ = lv_label_create(lv_layer_top());
+    lv_obj_set_style_bg_color(play_note_, lv_color_hex(kAccent), 0);
+    lv_obj_set_style_bg_opa(play_note_, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(play_note_, lv_color_white(), 0);
+    lv_obj_set_style_radius(play_note_, 12, 0);
+    lv_obj_set_style_pad_hor(play_note_, 16, 0);
+    lv_obj_set_style_pad_ver(play_note_, 8, 0);
+    lv_label_set_text(play_note_, "Còn 1 phút chơi nữa thôi!");
+    lv_obj_align(play_note_, LV_ALIGN_BOTTOM_MID, 0, -10);
+    lv_obj_add_flag(play_note_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void Launcher::ShowTimeUp(bool show) {
+    if (show) {
+        time_up_until_ms_ = esp_timer_get_time() / 1000 + kTimeUpShowMs;
+        lv_obj_add_flag(play_note_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(time_up_panel_, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        time_up_until_ms_ = 0;
+        lv_obj_add_flag(time_up_panel_, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void Launcher::TickPlayTime() {
+    const int64_t now_ms = esp_timer_get_time() / 1000;
+    const int64_t step_ms = play_tick_ms_ == 0 ? 0 : now_ms - play_tick_ms_;
+    play_tick_ms_ = now_ms;
+
+    if (play_time_.SetToday(Today())) {
+        SavePlayTime();
+        if (play_time_.LeftSeconds() > 60)
+            play_warned_ = false;
+    }
+    if (IsPlayApp(current_) && lv_display_get_inactive_time(nullptr) < kPlayIdleMs) {
+        if (play_time_.AddPlayed(step_ms))
+            SavePlayTime();
+        if (play_time_.TimeUp()) {
+            ESP_LOGI(TAG, "Play time is up for today");
+            Show(current_);  // Closes it and shows why
+        } else if (play_time_.limited() && !play_warned_ && play_time_.LeftSeconds() <= 60) {
+            play_warned_ = true;
+            play_note_until_ms_ = now_ms + kPlayNoteShowMs;
+            lv_obj_remove_flag(play_note_, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    if (play_note_until_ms_ != 0 && (now_ms >= play_note_until_ms_ || !IsPlayApp(current_))) {
+        play_note_until_ms_ = 0;
+        lv_obj_add_flag(play_note_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (time_up_until_ms_ != 0 && now_ms >= time_up_until_ms_)
+        ShowTimeUp(false);
+
+    const bool dim = play_time_.TimeUp();
+    if (dim != tiles_dimmed_) {
+        tiles_dimmed_ = dim;
+        for (lv_obj_t* tile : play_tiles_)
+            lv_obj_set_style_opa(tile, dim ? LV_OPA_40 : LV_OPA_COVER, 0);
+    }
 }
 
 bool Launcher::HandleBootButton() {
@@ -560,6 +695,9 @@ void Launcher::SyncTextFont() {
           settings_->screen(), stories_->screen()}) {
         lv_obj_set_style_text_font(screen, font->font(), 0);
     }
+    // The top layer is no screen: its notes are set one by one.
+    lv_obj_set_style_text_font(time_up_panel_, font->font(), 0);
+    lv_obj_set_style_text_font(play_note_, font->font(), 0);
     text_font_ = std::move(font);
 }
 
@@ -644,6 +782,7 @@ void Launcher::TickWelcome(bool chat_started) {
 
 void Launcher::Tick() {
     SyncTextFont();
+    TickPlayTime();
     // Evaluated on every tick so that starts are seen as they happen.
     const bool chat_started = ChatNeeded();
     if (end_chat_pending_) {

@@ -188,7 +188,9 @@ Until then the Clock has no time.
   Đô). Tap a key, or slide along them; a new note cuts off the last. The notes
   are made on the device, not stored. Like Games, it pauses the chatbot.
 - **Settings**: every setting in one place (`main/apps/settings_app.*`),
-  in a list that scrolls:
+  in a list that scrolls. While the play time is limited, a sum for grown-ups
+  (such as 7 x 15) must be answered on a keypad first; three wrong answers
+  bring another sum.
   - *Volume*: a slider and -/+ buttons (steps of 10, saved in steps of 5),
     with a beep at the new level. It is the same volume the chatbot changes
     by voice, and the number follows when it does.
@@ -199,6 +201,14 @@ Until then the Clock has no time.
     2 by default).
   - *Screen off during stories*: a switch (NVS `power`/`story_dark`, on by
     default).
+  - *Play time for Games, Draw, Piano*: off, 15, 30, 45 or 60 minutes a day,
+    with the minutes left today and a button for 15 more (NVS `playtime`:
+    `limit`, `used` in seconds, `day`). Time counts only while one of those
+    apps is open and the screen was touched in the last minute. A minute
+    before the end a note says so; at the end the app closes, a note says
+    "time is up for today", and the three tiles stay dim until the next day.
+    The day changes only once the server has set the clock: without it,
+    parents can give more time with the button.
   - *Sleep now* (only while charging) and *WiFi setup* (tap twice: the first
     tap asks again, so a child does not restart it into setup by accident).
   - The battery level and the firmware version.
@@ -206,7 +216,8 @@ Until then the Clock has no time.
 The touch driver bridges gaps of up to 160 ms in a held touch, which some
 panels drop several times a second, so one tap is one press.
 
-The Clock, Draw and Piano logic (`main/apps/app_logic.*`) has a host test.
+The Clock, Draw and Piano logic (`main/apps/app_logic.*`) and the play time
+(`main/apps/play_time.*`) have host tests.
 
 The SD card must be FAT32. File names may use Vietnamese and other non-ASCII
 characters (the board enables UTF-8 file names).

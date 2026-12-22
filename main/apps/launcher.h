@@ -39,6 +39,10 @@ class StoriesApp;
  * While Music, Games or Piano is open the chatbot is suspended so they never share the
  * speaker; leaving the app stops it and resumes the chatbot. On the
  * home screen a conversation (wake word, BOOT) switches to the chatbot app.
+ *
+ * Parents can limit the minutes a day in Games, Draw and Piano (Settings). A
+ * minute before the end a note says so; at the end the app closes, and those
+ * tiles stay dim until the next day.
  */
 class Launcher {
 public:
@@ -85,6 +89,15 @@ private:
     std::string music_dir_;
     AppChangedCallback on_app_changed_;
     App current_ = App::kChat;
+    apps::PlayTime play_time_;
+    int64_t play_tick_ms_ = 0;
+    bool play_warned_ = false;  // The one-minute note was shown today
+    bool tiles_dimmed_ = false;
+    std::vector<lv_obj_t*> play_tiles_;
+    lv_obj_t* time_up_panel_ = nullptr;  // On the top layer, over the home screen
+    lv_obj_t* play_note_ = nullptr;      // "One minute left", on the top layer
+    int64_t time_up_until_ms_ = 0;
+    int64_t play_note_until_ms_ = 0;
     // LVGL styles keep raw font pointers: holding the owner keeps the bound font
     // alive after the display replaces it, until SyncTextFont() has rebound it.
     std::shared_ptr<LvglFont> text_font_;
@@ -134,6 +147,12 @@ private:
     void SetVolume(int volume, bool round);
     void BuildMusicScreen();
     void BuildHomeButton();
+    static bool IsPlayApp(App app);
+    void LoadPlayTime();
+    void SavePlayTime();
+    void BuildPlayNotices();
+    void ShowTimeUp(bool show);
+    void TickPlayTime();
     // Lists the folders holding music.
     void ShowFolders();
     void OpenFolder(const std::string& folder);

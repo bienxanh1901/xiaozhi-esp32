@@ -5,6 +5,8 @@
 
 #include <lvgl.h>
 
+#include "play_time.h"
+
 namespace apps {
 
 // What the board lets the Settings app change. Any of them may be left empty:
@@ -26,12 +28,15 @@ struct SettingsHooks {
 /**
  * The Settings app: every setting in one place. The speaker volume and the
  * screen brightness (both saved), sleeping by itself after a while, the screen
- * during stories, sleep now, WiFi setup, and the battery and firmware version.
- * Everything runs in the LVGL context.
+ * during stories, the daily play time, sleep now, WiFi setup, and the battery
+ * and firmware version. While the play time is limited, a sum for grown-ups
+ * must be solved before the settings show. Everything runs in the LVGL context.
  */
 class SettingsApp {
 public:
-    explicit SettingsApp(std::function<void()> on_exit);
+    // `play_time` is the launcher's; `on_play_time_changed` saves it.
+    SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
+                std::function<void()> on_play_time_changed);
 
     lv_obj_t* screen() const { return screen_; }
     void SetHooks(SettingsHooks hooks);
@@ -39,10 +44,14 @@ public:
     // Called when the app opens, and then on the launcher's tick: the chatbot
     // can change the volume too ("nói to lên").
     void Refresh();
+    // Called when the app opens: locked while the play time is limited.
+    void OnShow();
     void OnHide();
 
 private:
     std::function<void()> on_exit_;
+    PlayTime* play_time_;
+    std::function<void()> on_play_time_changed_;
     SettingsHooks hooks_;
     bool charging_ = false;
     lv_obj_t* screen_ = nullptr;
@@ -57,6 +66,10 @@ private:
     lv_obj_t* sleep_buttons_[kSleepChoices] = {};
     lv_obj_t* story_card_ = nullptr;
     lv_obj_t* story_switch_ = nullptr;
+    lv_obj_t* play_buttons_[PlayTime::kChoiceCount] = {};
+    lv_obj_t* play_left_label_ = nullptr;
+    lv_obj_t* play_extra_button_ = nullptr;
+    int shown_left_minutes_ = -2;  // What the label shows; -1 is no limit
     lv_obj_t* actions_card_ = nullptr;
     lv_obj_t* sleep_now_button_ = nullptr;
     lv_obj_t* wifi_button_ = nullptr;
@@ -65,12 +78,27 @@ private:
     lv_obj_t* info_label_ = nullptr;
     std::string shown_;  // The info line shown; empty until the first refresh
 
+    // The lock: a sum and a keypad over the settings.
+    lv_obj_t* list_ = nullptr;
+    lv_obj_t* lock_ = nullptr;
+    lv_obj_t* question_label_ = nullptr;
+    lv_obj_t* answer_label_ = nullptr;
+    lv_obj_t* hint_label_ = nullptr;
+    Puzzle puzzle_;
+    std::string answer_;
+    int wrong_ = 0;
+
     lv_obj_t* MakeCard(lv_obj_t* list, const char* title, int height, lv_obj_t** value = nullptr);
     lv_obj_t* MakeSlider(lv_obj_t* card, int min, int max, std::function<void(int)> on_step,
                          std::function<void(int)> on_drag, std::function<void(int)> on_release);
     void SetVolume(int volume);
     void SetBrightness(int brightness, bool save);
     void ShowSleepChoice();
+    void BuildPlayCard(lv_obj_t* list);
+    void ShowPlayTime();
+    void BuildLock();
+    void NewPuzzle();
+    void KeyPressed(const char* key);
     void UpdateVisibility();
 };
 
