@@ -5,6 +5,7 @@
 #include <ctime>
 #include <utility>
 
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
 
@@ -153,6 +154,70 @@ void Launcher::BuildWelcomeScreen() {
     lv_obj_align(welcome_status_, LV_ALIGN_TOP_MID, 0, 186);
 }
 
+namespace {
+
+// Draws `label` `percent` larger into an alpha-only image, once: shown in a
+// color it is a fast fill. Scaling a label as it is drawn costs every frame.
+bool RenderLarger(lv_obj_t* label, int percent, lv_image_dsc_t& dsc) {
+    lv_obj_update_layout(label);
+    lv_draw_buf_t* src = lv_snapshot_take(label, LV_COLOR_FORMAT_ARGB8888);
+    if (src == nullptr)
+        return false;
+    const int sw = src->header.w, sh = src->header.h;
+    const int dw = sw * percent / 100, dh = sh * percent / 100;
+    auto* out = static_cast<uint8_t*>(heap_caps_malloc(dw * dh, MALLOC_CAP_SPIRAM));
+    if (out == nullptr || sw < 2 || sh < 2) {
+        heap_caps_free(out);
+        lv_draw_buf_destroy(src);
+        return false;
+    }
+    // Bilinear on the alpha.
+    auto alpha = [&](int x, int y) {
+        return static_cast<int>(src->data[y * src->header.stride + x * 4 + 3]);
+    };
+    for (int y = 0; y < dh; ++y) {
+        const int fy = std::clamp((2 * y + 1) * sh * 128 / dh - 128, 0, (sh - 1) * 256);
+        const int y0 = std::min(fy / 256, sh - 2), ty = fy - y0 * 256;
+        for (int x = 0; x < dw; ++x) {
+            const int fx = std::clamp((2 * x + 1) * sw * 128 / dw - 128, 0, (sw - 1) * 256);
+            const int x0 = std::min(fx / 256, sw - 2), tx = fx - x0 * 256;
+            const int top = alpha(x0, y0) * (256 - tx) + alpha(x0 + 1, y0) * tx;
+            const int bottom = alpha(x0, y0 + 1) * (256 - tx) + alpha(x0 + 1, y0 + 1) * tx;
+            out[y * dw + x] = static_cast<uint8_t>((top * (256 - ty) + bottom * ty) >> 16);
+        }
+    }
+    lv_draw_buf_destroy(src);
+    dsc = lv_image_dsc_t{};
+    dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    dsc.header.cf = LV_COLOR_FORMAT_A8;
+    dsc.header.w = dw;
+    dsc.header.h = dh;
+    dsc.header.stride = dw;
+    dsc.data_size = dw * dh;
+    dsc.data = out;
+    return true;
+}
+
+// Puts the label's large image in its place, or else scales the label.
+void ShowLarger(lv_obj_t* label, int percent, lv_image_dsc_t& dsc, int y) {
+    if (RenderLarger(label, percent, dsc)) {
+        lv_obj_t* image = lv_image_create(lv_obj_get_parent(label));
+        lv_image_set_src(image, &dsc);
+        lv_obj_set_style_image_recolor(image, lv_obj_get_style_text_color(label, LV_PART_MAIN), 0);
+        lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
+        lv_obj_remove_flag(image, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_align(image, LV_ALIGN_CENTER, 0, y);
+        lv_obj_delete(label);
+        return;
+    }
+    lv_obj_set_style_transform_scale(label, 256 * percent / 100, 0);
+    lv_obj_set_style_transform_pivot_x(label, lv_pct(50), 0);
+    lv_obj_set_style_transform_pivot_y(label, lv_pct(50), 0);
+    lv_obj_align(label, LV_ALIGN_CENTER, 0, y);
+}
+
+}  // namespace
+
 void Launcher::BuildHomeScreen() {
     home_screen_ = MakeScreen();
 
@@ -184,6 +249,7 @@ void Launcher::BuildHomeScreen() {
     lv_obj_add_flag(home_screen_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(home_screen_, LV_DIR_VER);
     lv_obj_set_style_pad_bottom(home_screen_, gap, 0);
+    home_images_.assign(2 * kTileCount, lv_image_dsc_t{});  // Not resized: tiles point in
     for (int i = 0; i < kTileCount; ++i) {
         lv_obj_t* tile = lv_button_create(home_screen_);
         lv_obj_set_size(tile, tile_w, tile_h);
@@ -201,20 +267,14 @@ void Launcher::BuildHomeScreen() {
         lv_obj_set_style_text_color(icon, lv_color_white(), 0);
         lv_label_set_text(icon, tiles[i].icon);
         // Drawn larger than the icon font (30 px): what a child finds an app by.
-        lv_obj_set_style_transform_scale(icon, 256 * 170 / 100, 0);
-        lv_obj_set_style_transform_pivot_x(icon, lv_pct(50), 0);
-        lv_obj_set_style_transform_pivot_y(icon, lv_pct(50), 0);
-        lv_obj_align(icon, LV_ALIGN_CENTER, 0, -tile_h / 6);
+        ShowLarger(icon, 170, home_images_[2 * i], -tile_h / 6);
 
         lv_obj_t* name = lv_label_create(tile);
         // The theme font is too wide for "Calculator" in a tile.
         lv_obj_set_style_text_font(name, &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(name, lv_color_white(), 0);
         lv_label_set_text(name, tiles[i].name);
-        lv_obj_set_style_transform_scale(name, 256 * 120 / 100, 0);
-        lv_obj_set_style_transform_pivot_x(name, lv_pct(50), 0);
-        lv_obj_set_style_transform_pivot_y(name, lv_pct(50), 0);
-        lv_obj_align(name, LV_ALIGN_CENTER, 0, tile_h / 4 + 6);
+        ShowLarger(name, 120, home_images_[2 * i + 1], tile_h / 4 + 6);
 
         const App app = tiles[i].app;
         BindClick(tile, [this, app]() { Show(app); });

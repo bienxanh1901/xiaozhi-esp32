@@ -100,6 +100,9 @@ private:
     bool play_warned_ = false;  // The one-minute note was shown today
     bool tiles_dimmed_ = false;
     std::vector<lv_obj_t*> play_tiles_;
+    // Home tile icons and names drawn large once (never freed): scaling them
+    // as they are drawn made scrolling slow.
+    std::vector<lv_image_dsc_t> home_images_;
     lv_obj_t* time_up_panel_ = nullptr;  // On the top layer, over the home screen
     lv_obj_t* play_note_ = nullptr;      // "One minute left", on the top layer
     int64_t time_up_until_ms_ = 0;
