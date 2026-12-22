@@ -124,8 +124,9 @@ Until then the Clock has no time.
   seasons (spring to winter, summer and winter things), space, greetings,
   everyday sentences ("Wash your hands.", "Raise your hand."), days and
   months, time words, the alphabet, tens up to one hundred, opposites,
-  positions ("in front of"), questions ("How old are you?") and personality. A
-  tile shows its topic's first picture. Each topic shows word
+  positions ("in front of"), questions ("How old are you?") and personality
+  (pictures from the SD card, see below). A tile shows its topic's first
+  picture. Each topic shows word
   cards (a color swatch, a digit or a picture, the English word and its
   meaning) and says the word; tap the picture to hear it again, and the arrows
   for the other cards. The mic button opens the chatbot, listening, to practise
@@ -164,9 +165,16 @@ Until then the Clock has no time.
   Emoji, Apache License 2.0). After adding a word, give it an emoji in that
   script, run both scripts and flash the assets too. Without the pictures a
   card falls back to an icon or the word's first letter. The greeting,
-  sentence and time topics use icons and the days and months their first
-  letter, and so do the topics added after them: the 8 MB assets partition
-  has only about 88 KB left. A phrase is spoken as written; its clip name drops the
+  sentence, time and question topics use icons, the days, months, opposites
+  and alphabet their first letter, and positions their icons: the 8 MB
+  assets partition has only about 88 KB left.
+  Pictures and clips the assets do not have are looked for on the SD card,
+  in `english/` with the same names (`img_cup.bin`, `en_cup.ogg`), and read
+  once into PSRAM (up to 2 MB). The kitchen things, the four seasons and the
+  personality words have their pictures there:
+  `python3 scripts/gen_english_images.py --sd OUT/english` writes them (30
+  files, about 700 KB), then copy `english/` to the card's root. Without the
+  card they show their icon or first letter as before. A phrase is spoken as written; its clip name drops the
   punctuation ("I'm fine." is `en_im_fine.ogg`), and in the quiz it is shown in
   the smaller theme font.
   The chatbot stays on here, so a wake word opens it. English words use the

@@ -9,14 +9,21 @@ partition, so it costs no RAM. main/CMakeLists.txt packs the files into the
 assets partition with the word clips.
 
 Every word in a Picture::kImage topic of main/apps/english_words.cc needs an
-entry in EMOJI or DRAWN below; the script stops if one is missing. DRAWN
-pictures are drawn here instead, where the emoji is a poor fit (the triangle
-emoji is small).
+entry in EMOJI or DRAWN below, or in NO_PICTURE; the script stops if one is
+missing. DRAWN pictures are drawn here instead, where the emoji is a poor fit
+(the triangle emoji is small) or there is none.
+
+The assets partition is nearly full, so the words in SD_WORDS have their
+pictures on the SD card instead: with --sd DIR they are written to DIR, which
+is then copied to the card as english/ (the firmware looks in
+<card>/english/ for what the assets do not have). Without a card those words
+show their icon or first letter.
 
 Needs network access (to download the emoji) and Pillow.
 
     python3 scripts/gen_english_images.py            # only missing pictures
     python3 scripts/gen_english_images.py --force    # all pictures again
+    python3 scripts/gen_english_images.py --sd OUT/english   # and the SD card's
 """
 
 import argparse
@@ -134,6 +141,16 @@ EMOJI = {
     # Zoo
     "lion": "1f981", "giraffe": "1f992", "zebra": "1f993", "panda": "1f43c",
     "kangaroo": "1f998", "crocodile": "1f40a", "snake": "1f40d",
+    # Kitchen (SD card)
+    "cup": "2615", "plate": "1f37d", "bowl": "1f963", "spoon": "1f944", "fork": "1f374",
+    "knife": "1f52a", "chopsticks": "1f962", "pot": "1f372", "pan": "1f373",
+    "bottle": "1f37c", "glass": "1fad7",
+    # Seasons (SD card)
+    "spring": "1f337", "summer": "1f31e", "autumn": "1f342", "winter": "1f328",
+    # Personality (SD card)
+    "kind": "1f917", "smart": "1f913", "brave": "1f9b8", "funny": "1f921", "shy": "1f648",
+    "friendly": "1f91d", "lazy": "1f9a5", "strong": "1f3cb", "polite": "1f647",
+    "honest": "1f607", "helpful": "1f64b", "cute": "1f423",
     # Space
     "earth": "1f30f", "planet": "1fa90", "alien": "1f47d", "telescope": "1f52d",
 }
@@ -150,8 +167,78 @@ def draw_triangle():
     return image.resize((SIZE, SIZE), Image.LANCZOS)
 
 
+def draw_fridge():
+    big = SIZE * 4
+    image = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    left, right, top, bottom = big * 5 // 16, big * 11 // 16, big // 16, big * 15 // 16
+    split = top + (bottom - top) * 2 // 5
+    line = big // 40
+    draw.rounded_rectangle((left, top, right, bottom), radius=big // 14,
+                           fill=(0xE3, 0xF2, 0xFD, 255), outline=(0x78, 0x90, 0x9C, 255), width=line)
+    draw.line((left, split, right, split), fill=(0x78, 0x90, 0x9C, 255), width=line)
+    handle = (0x54, 0x6E, 0x7A, 255)
+    x = right - big // 10
+    draw.rounded_rectangle((x - line, top + big // 12, x + line, split - big // 12),
+                           radius=line, fill=handle)
+    draw.rounded_rectangle((x - line, split + big // 12, x + line, split + big // 4),
+                           radius=line, fill=handle)
+    return image.resize((SIZE, SIZE), Image.LANCZOS)
+
+
+def draw_stove():
+    big = SIZE * 4
+    image = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    left, right, top, bottom = big // 8, big * 7 // 8, big * 5 // 16, big * 13 // 16
+    draw.rounded_rectangle((left, top, right, bottom), radius=big // 20,
+                           fill=(0x9E, 0x9E, 0x9E, 255), outline=(0x61, 0x61, 0x61, 255),
+                           width=big // 40)
+    # Two burners with blue flames.
+    for cx in (big * 3 // 8, big * 5 // 8):
+        cy = (top + bottom) // 2
+        r = big // 9
+        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(0x42, 0x42, 0x42, 255))
+        for k in range(6):
+            fx = cx + int(r * 0.75 * [1, 0.5, -0.5, -1, -0.5, 0.5][k])
+            fy = cy + int(r * 0.75 * [0, 0.87, 0.87, 0, -0.87, -0.87][k])
+            f = big // 30
+            draw.ellipse((fx - f, fy - f, fx + f, fy + f), fill=(0x29, 0x79, 0xFF, 255))
+    return image.resize((SIZE, SIZE), Image.LANCZOS)
+
+
+def draw_table():
+    big = SIZE * 4
+    image = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    wood, dark = (0xA1, 0x6B, 0x3B, 255), (0x79, 0x4E, 0x2A, 255)
+    top = big * 3 // 8
+    draw.rounded_rectangle((big // 16, top, big * 15 // 16, top + big // 10),
+                           radius=big // 40, fill=wood)
+    leg = big // 14
+    for x in (big // 8, big * 7 // 8 - leg):
+        draw.rectangle((x, top + big // 10, x + leg, big * 7 // 8), fill=dark)
+    return image.resize((SIZE, SIZE), Image.LANCZOS)
+
+
 # English word -> function drawing its picture, for words without a good emoji.
-DRAWN = {"triangle": draw_triangle}
+DRAWN = {"triangle": draw_triangle, "fridge": draw_fridge, "stove": draw_stove,
+         "table": draw_table}
+
+# Pictures kept on the SD card (--sd): the assets partition has no room left.
+SD_WORDS = {
+    "cup", "plate", "bowl", "spoon", "fork", "knife", "chopsticks", "pot", "pan", "bottle",
+    "glass", "fridge", "stove", "table",
+    "spring", "summer", "autumn", "winter",
+    "kind", "smart", "brave", "funny", "shy", "friendly", "lazy", "strong", "polite",
+    "honest", "helpful", "cute",
+}
+
+# Words of Picture::kImage topics that keep their icon: no picture fits.
+NO_PICTURE = {
+    "up", "down", "left", "right", "in", "on", "under", "behind", "in front of", "next to",
+    "between", "near", "far",
+}
 
 
 def image_name(word):
@@ -181,44 +268,59 @@ def to_rgb565a8(image):
     return bytes(color + alpha)
 
 
+def make_picture(word):
+    if word in DRAWN:
+        return to_rgb565a8(DRAWN[word]()), "drawn"
+    with urllib.request.urlopen(URL.format(EMOJI[word]), timeout=30) as response:
+        png = response.read()
+    image = Image.open(io.BytesIO(png)).resize((SIZE, SIZE), Image.LANCZOS)
+    return to_rgb565a8(image), f"emoji U+{EMOJI[word].upper()}"
+
+
+def write_pictures(words, out, force):
+    out.mkdir(parents=True, exist_ok=True)
+    for word in words:
+        target = out / image_name(word)
+        if target.exists() and not force:
+            continue
+        data, source = make_picture(word)
+        target.write_bytes(data)
+        print(f"{target.name}: {source}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--force", action="store_true", help="regenerate existing pictures")
+    parser.add_argument("--sd", type=Path, metavar="DIR",
+                        help="also write the SD card's pictures (SD_WORDS) to DIR")
     args = parser.parse_args()
 
-    words = image_words()
+    words = [w for w in image_words() if w not in NO_PICTURE]
     if not words:
         sys.exit(f"no Picture::kImage topics found in {WORDS}")
     missing = [w for w in words if w not in EMOJI and w not in DRAWN]
     if missing:
-        sys.exit(f"no emoji for: {', '.join(missing)} (add them to EMOJI or DRAWN)")
-
-    OUT.mkdir(parents=True, exist_ok=True)
-    wanted = set()
+        sys.exit(f"no emoji for: {', '.join(missing)} (add them to EMOJI, DRAWN or NO_PICTURE)")
     for word in words:
-        name = image_name(word)
-        if len(name) > MAX_NAME:
-            sys.exit(f"picture name too long for the assets table: {name}")
-        wanted.add(name)
-        target = OUT / name
-        if target.exists() and not args.force:
-            continue
-        if word in DRAWN:
-            target.write_bytes(to_rgb565a8(DRAWN[word]()))
-            print(f"{name}: drawn")
-            continue
-        with urllib.request.urlopen(URL.format(EMOJI[word]), timeout=30) as response:
-            png = response.read()
-        image = Image.open(io.BytesIO(png)).resize((SIZE, SIZE), Image.LANCZOS)
-        target.write_bytes(to_rgb565a8(image))
-        print(f"{name}: emoji U+{EMOJI[word].upper()}")
+        if len(image_name(word)) > MAX_NAME:
+            sys.exit(f"picture name too long for the assets table: {image_name(word)}")
 
+    in_assets = [w for w in words if w not in SD_WORDS]
+    on_card = [w for w in words if w in SD_WORDS]
+    write_pictures(in_assets, OUT, args.force)
+    wanted = {image_name(w) for w in in_assets}
     for path in OUT.glob("img_*.bin"):
         if path.name not in wanted:
             path.unlink()
             print(f"removed {path.name}")
     total = sum(p.stat().st_size for p in OUT.glob("img_*.bin"))
     print(f"{len(wanted)} pictures, {total // 1024} KB in {OUT.relative_to(ROOT)}")
+
+    if args.sd:
+        write_pictures(on_card, args.sd, args.force)
+        print(f"{len(on_card)} pictures for the SD card in {args.sd}")
+    else:
+        print(f"{len(on_card)} pictures for the SD card not written (--sd DIR)")
 
 
 if __name__ == "__main__":

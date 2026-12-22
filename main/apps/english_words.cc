@@ -449,7 +449,7 @@ constexpr Topic kTopics[] = {
      static_cast<int>(std::size(kPositions))},
     {"Câu hỏi", MATERIAL_SYMBOLS_HELP, 0xAD1457, Picture::kIcon, kQuestions,
      static_cast<int>(std::size(kQuestions))},
-    {"Tính cách", MATERIAL_SYMBOLS_PERSON, 0xC2185B, Picture::kLetter, kPersonality,
+    {"Tính cách", MATERIAL_SYMBOLS_PERSON, 0xC2185B, Picture::kImage, kPersonality,
      static_cast<int>(std::size(kPersonality))},
 };
 

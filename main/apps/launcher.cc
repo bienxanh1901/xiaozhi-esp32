@@ -83,7 +83,8 @@ Launcher::Launcher(Display* display, LocalMusicPlayer* player, std::string music
                                                 if (app.GetDeviceState() == kDeviceStateIdle) {
                                                     app.ToggleChatState();
                                                 }
-                                            });
+                                            },
+                                            music_dir_);
     calculator_ = std::make_unique<CalculatorApp>([this]() { Show(App::kHome); });
     clock_ = std::make_unique<ClockApp>([this]() { Show(App::kHome); });
     draw_ = std::make_unique<DrawApp>([this]() { Show(App::kHome); });

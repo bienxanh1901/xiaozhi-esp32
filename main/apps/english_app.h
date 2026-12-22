@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <lvgl.h>
@@ -24,8 +25,11 @@ class EnglishView;
  */
 class EnglishApp {
 public:
-    // `on_talk` opens the chatbot to practise speaking.
-    EnglishApp(std::function<void()> on_exit, std::function<void()> on_talk);
+    // `on_talk` opens the chatbot to practise speaking. `sd_dir` is where the
+    // SD card is mounted (empty without one): pictures and clips the assets do
+    // not have are looked for in its english/ folder.
+    EnglishApp(std::function<void()> on_exit, std::function<void()> on_talk,
+               const std::string& sd_dir);
     ~EnglishApp();
 
     lv_obj_t* screen() const { return screen_; }

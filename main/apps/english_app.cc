@@ -4,11 +4,15 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include <esp_heap_caps.h>
+#include <esp_log.h>
 #include <esp_random.h>
 
 #include "application.h"
@@ -20,6 +24,8 @@
 #include "ui_helpers.h"
 
 LV_FONT_DECLARE(font_material_symbols_16_4);
+
+#define TAG "EnglishApp"
 
 namespace apps {
 
@@ -102,15 +108,90 @@ std::string ImageName(const char* word) {
     return name + ".bin";
 }
 
-// Points `dsc` at the word's picture in the memory-mapped assets. False when
-// the assets do not have it.
+// Pictures and clips the assets partition has no room for can be on the SD
+// card, in <card>/english/ with the same names. They are read once into PSRAM
+// and kept there, up to kSdCacheBytes; past that they are not shown.
+constexpr size_t kSdCacheBytes = 2 * 1024 * 1024;
+constexpr size_t kMaxClipBytes = 64 * 1024;
+
+class SdFiles {
+public:
+    void SetDir(std::string dir) { dir_ = std::move(dir); }
+
+    // The whole file, or nullptr when there is no card, no such file, the
+    // file is the wrong size (`exact` > 0) or larger than `max`, or the cache
+    // is full.
+    const uint8_t* Get(const std::string& name, size_t exact, size_t max, size_t& size) {
+        if (dir_.empty() || missing_.count(name) != 0)
+            return nullptr;
+        auto found = files_.find(name);
+        if (found != files_.end()) {
+            size = found->second.size;
+            return found->second.data;
+        }
+        const uint8_t* data = Read(name, exact, max, size);
+        if (data == nullptr)
+            missing_.insert(name);  // Not looked for again
+        return data;
+    }
+
+private:
+    struct File {
+        uint8_t* data;
+        size_t size;
+    };
+    std::string dir_;
+    std::map<std::string, File> files_;  // Never freed: LVGL images point here
+    std::set<std::string> missing_;
+    size_t cached_ = 0;
+
+    const uint8_t* Read(const std::string& name, size_t exact, size_t max, size_t& size) {
+        const std::string path = dir_ + "/" + name;
+        FILE* file = fopen(path.c_str(), "rb");
+        if (file == nullptr)
+            return nullptr;
+        fseek(file, 0, SEEK_END);
+        const long length = ftell(file);
+        fseek(file, 0, SEEK_SET);
+        uint8_t* data = nullptr;
+        const bool fits = length > 0 && static_cast<size_t>(length) <= max &&
+                          (exact == 0 || static_cast<size_t>(length) == exact) &&
+                          cached_ + length <= kSdCacheBytes;
+        if (fits)
+            data = static_cast<uint8_t*>(heap_caps_malloc(length, MALLOC_CAP_SPIRAM));
+        if (data != nullptr && fread(data, 1, length, file) != static_cast<size_t>(length)) {
+            heap_caps_free(data);
+            data = nullptr;
+        }
+        fclose(file);
+        if (data == nullptr) {
+            ESP_LOGW(TAG, "Cannot use %s (%ld bytes)", path.c_str(), length);
+            return nullptr;
+        }
+        cached_ += length;
+        size = length;
+        files_[name] = File{data, size};
+        return data;
+    }
+};
+
+SdFiles& Sd() {
+    static SdFiles files;
+    return files;
+}
+
+// Points `dsc` at the word's picture, in the memory-mapped assets or else read
+// from the SD card. False when neither has it.
 bool LoadPicture(const char* word, lv_image_dsc_t& dsc) {
     if (dsc.data != nullptr) return true;
     void* data = nullptr;
     size_t size = 0;
     constexpr size_t kBytes = kImageSize * kImageSize * 3;  // RGB565 + alpha
-    if (!Assets::GetInstance().GetAssetData(ImageName(word), data, size) || size != kBytes) {
-        return false;
+    const std::string name = ImageName(word);
+    if (!Assets::GetInstance().GetAssetData(name, data, size) || size != kBytes) {
+        data = const_cast<uint8_t*>(Sd().Get(name, kBytes, kBytes, size));
+        if (data == nullptr)
+            return false;
     }
     dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
     dsc.header.cf = LV_COLOR_FORMAT_RGB565A8;
@@ -122,18 +203,28 @@ bool LoadPicture(const char* word, lv_image_dsc_t& dsc) {
     return true;
 }
 
+// The word's clip, in the assets or on the SD card; empty when neither has it.
+std::string_view FindClip(const char* word) {
+    void* data = nullptr;
+    size_t size = 0;
+    const std::string name = ClipName(word);
+    if (Assets::GetInstance().GetAssetData(name, data, size))
+        return std::string_view(static_cast<const char*>(data), size);
+    const uint8_t* sd = Sd().Get(name, 0, kMaxClipBytes, size);
+    return sd != nullptr ? std::string_view(reinterpret_cast<const char*>(sd), size)
+                         : std::string_view();
+}
+
 // Says the word, unless a conversation has the speaker or the clip is missing
 // (assets from before the clips were added).
 void SayWord(const char* word) {
-    void* data = nullptr;
-    size_t size = 0;
-    if (!Assets::GetInstance().GetAssetData(ClipName(word), data, size)) {
+    const std::string_view clip = FindClip(word);
+    if (clip.empty()) {
         return;
     }
     auto& app = Application::GetInstance();
     if (app.GetDeviceState() != kDeviceStateIdle) return;
-    // The clip is memory-mapped flash, valid while the assets are applied.
-    std::string_view clip(static_cast<const char*>(data), size);
+    // Memory-mapped flash, valid while the assets are applied, or kept in PSRAM.
     app.Schedule([&app, clip]() {
         if (app.GetDeviceState() == kDeviceStateIdle) app.PlaySound(clip);
     });
@@ -511,9 +602,7 @@ private:
         lv_obj_align(again, LV_ALIGN_BOTTOM_MID, 0, -10);
 
         // The game needs the clips, and pictures that tell the words apart.
-        void* data = nullptr;
-        size_t size = 0;
-        if (!Assets::GetInstance().GetAssetData(ClipName(topic_.words[0].en), data, size))
+        if (FindClip(topic_.words[0].en).empty())
             return;
         std::vector<std::string> looks;
         const int count = std::min(topic_.count, Quiz::kMaxWords);
@@ -847,8 +936,11 @@ private:
     }
 };
 
-EnglishApp::EnglishApp(std::function<void()> on_exit, std::function<void()> on_talk)
+EnglishApp::EnglishApp(std::function<void()> on_exit, std::function<void()> on_talk,
+                       const std::string& sd_dir)
     : on_exit_(std::move(on_exit)), on_talk_(std::move(on_talk)) {
+    if (!sd_dir.empty())
+        Sd().SetDir(sd_dir + "/english");
     screen_ = MakeScreen();
     {
         Settings settings(kSettingsNamespace);
