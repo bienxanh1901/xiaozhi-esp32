@@ -289,8 +289,10 @@ voltage on GPIO9 (a 200k/200k divider), sampled every second: charging is a
 USB connection to a computer, or the jump of 90 mV or more when a charger is
 plugged in or pulled, or a steady rise over five minutes. Charging lifts the
 reading above what the cell holds; the size of a plug or unplug jump is taken
-as that offset (120 mV until one is seen, then kept in NVS as
-battery/chg_jump) and taken off. On this board's cell the offset stays large
+as that offset (200 mV until one is seen, then kept in NVS as
+battery/chg_jump) and taken off. Jumps under 100 mV, at power on, or once
+topping off began are not used: the charger then gives little current and
+the jump is small. On this board's cell the offset stays large
 up to the charger's top voltage (243 mV unplugged at 4.16 V), so the top is
 reached at about 70%. Once the reading is flat above 4.10 V for five minutes
 the level climbs to 100% over 40 minutes. The last jump is also kept

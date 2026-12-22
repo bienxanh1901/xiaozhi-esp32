@@ -32,7 +32,11 @@ constexpr int kTopMv = 4100;
 constexpr int kFlatMv = 10;            // risen less than this in five minutes: flat
 constexpr int kFullSeconds = 40 * 60;  // that long flat at the top and it is full
 constexpr int kLearnSeconds = 20;      // the jump has settled by then
-constexpr int kMinOffsetMv = 30;
+// A smaller jump is the charger with little current left to give (plugged or
+// pulled with the cell nearly full, or a jump not seen whole): not the offset.
+// It once replaced the right offset with 30 mV, and the level read far too high
+// while charging.
+constexpr int kMinOffsetMv = 100;
 constexpr int kMaxOffsetMv = 300;
 
 }  // namespace
@@ -70,8 +74,13 @@ BatteryGauge::BatteryGauge(adc_unit_t unit, adc_channel_t channel, float divider
         saved = last_jump;
         settings.SetInt("chg_jump", saved);
     }
-    if (saved >= kMinOffsetMv && saved <= kMaxOffsetMv)
+    if (saved >= kMinOffsetMv && saved <= kMaxOffsetMv) {
         charge_offset_mv_ = saved;
+    } else if (saved != 0) {
+        settings.EraseKey("chg_jump");  // From before kMinOffsetMv was raised
+        ESP_LOGW(TAG, "Dropped saved charge offset %d mV", saved);
+        saved = 0;
+    }
     ESP_LOGI(TAG, "Charge offset %d mV%s; last jump %d mV at %d mV", charge_offset_mv_,
              saved ? " (saved)" : "", last_jump,
              static_cast<int>(settings.GetInt("last_jump_at", 0)));
@@ -119,7 +128,9 @@ void BatteryGauge::SetCharging(bool charging, int before_mv) {
         return;
     charging_ = charging;
     learn_from_mv_ = before_mv;
-    learn_in_ = kLearnSeconds;
+    // No jump at the start, and none worth learning from once topping off
+    // began: the current, and with it the offset, has faded.
+    learn_in_ = (seconds_ > 1 && seconds_full_ == 0) ? kLearnSeconds : 0;
     seconds_full_ = 0;
     ESP_LOGI(TAG, "%s (%d mV, usb host %d)", charging ? "Charger in" : "Charger out", millivolts(),
              usb_host_);

@@ -48,7 +48,7 @@ private:
 
     bool usb_host_ = false;
     bool charging_ = false;
-    int charge_offset_mv_ = 120;
+    int charge_offset_mv_ = 200;  // until a jump is seen
     int learn_from_mv_ = 0;
     int learn_in_ = 0;
     int level_ = -1;
