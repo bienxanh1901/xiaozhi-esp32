@@ -199,14 +199,18 @@ void Launcher::BuildHomeScreen() {
         lv_obj_set_style_text_font(icon, &font_material_symbols_30_4, 0);
         lv_obj_set_style_text_color(icon, lv_color_white(), 0);
         lv_label_set_text(icon, tiles[i].icon);
-        lv_obj_align(icon, LV_ALIGN_CENTER, 0, -tile_h / 7);
+        // Drawn larger than the icon font (30 px): what a child finds an app by.
+        lv_obj_set_style_transform_scale(icon, 256 * 128 / 100, 0);
+        lv_obj_set_style_transform_pivot_x(icon, lv_pct(50), 0);
+        lv_obj_set_style_transform_pivot_y(icon, lv_pct(50), 0);
+        lv_obj_align(icon, LV_ALIGN_CENTER, 0, -tile_h / 6);
 
         lv_obj_t* name = lv_label_create(tile);
         // The theme font is too wide for "Calculator" with four in a row.
         lv_obj_set_style_text_font(name, &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(name, lv_color_white(), 0);
         lv_label_set_text(name, tiles[i].name);
-        lv_obj_align(name, LV_ALIGN_CENTER, 0, tile_h / 4);
+        lv_obj_align(name, LV_ALIGN_CENTER, 0, tile_h / 4 + 3);
 
         const App app = tiles[i].app;
         BindClick(tile, [this, app]() { Show(app); });
