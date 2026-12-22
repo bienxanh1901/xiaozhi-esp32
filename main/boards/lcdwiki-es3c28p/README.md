@@ -215,6 +215,17 @@ Until then the Clock has no time.
     `self.screen.set_brightness` also uses; 100% until first set).
   - *Sleep when unused*: off, 1, 2, 5 or 10 minutes (NVS `power`/`sleep_min`,
     2 by default).
+  - *Deep sleep*: off, or after 5, 15, 30 or 60 minutes asleep (NVS
+    `power`/`deep_min`, 15 by default). Not while charging, with the night
+    light on, or with the alarm due within a few minutes. The chip powers
+    down; a touch, BOOT or the alarm wakes it, which restarts the firmware
+    (about 4 seconds to the home screen). For the alarm it wakes a minute
+    (plus 0.5% of the time asleep) early and stays dark until it rings. The
+    amplifier, backlight and touch reset are held through the sleep. The
+    board keeps time in deep sleep on the internal 8 MHz/256 clock
+    (`CONFIG_RTC_CLK_SRC_INT_8MD256`): measured 0.03% off over 5 minutes,
+    against 1.2% on the default 136 kHz one. The current drawn has not been
+    measured.
   - *Screen off during stories*: a switch (NVS `power`/`story_dark`, on by
     default).
   - *Play time for Games, Draw, Piano*: off, 15, 30, 45 or 60 minutes a day,

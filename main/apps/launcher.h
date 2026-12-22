@@ -81,6 +81,9 @@ public:
     // The screen should not go dark by itself: the clock is shown (unless the
     // night light is on), or the alarm rings.
     bool KeepsScreenOn() const;
+    // For a deep sleep: what must wake the board, or keep it up.
+    bool NightLightOn() const;
+    int SecondsToNextAlarm() const;  // -1: none due
 
     // BOOT button: play/pause in the Music app. Returns false when the press
     // should go to the chatbot instead.

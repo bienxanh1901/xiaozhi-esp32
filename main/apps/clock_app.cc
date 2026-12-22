@@ -478,6 +478,26 @@ void ClockApp::StopRinging(bool snooze) {
     ShowAlarm();
 }
 
+int ClockApp::SecondsToNextRing() const {
+    if (ringing_)
+        return 0;
+    int seconds = -1;
+    if (snooze_until_ms_ != 0) {
+        const int64_t left_ms = snooze_until_ms_ - NowMs();
+        seconds = left_ms > 0 ? static_cast<int>(left_ms / 1000) : 0;
+    }
+    std::time_t now = std::time(nullptr);
+    std::tm local = {};
+    localtime_r(&now, &local);
+    const int minutes = ClockIsSet(local) ? alarm_.MinutesUntil(local) : -1;
+    if (minutes > 0) {
+        const int alarm_seconds = minutes * 60 - local.tm_sec;
+        if (seconds < 0 || alarm_seconds < seconds)
+            seconds = alarm_seconds;
+    }
+    return seconds;
+}
+
 void ClockApp::SetNightLight(bool on) {
     night_on_ = on;
     const int minutes = kNightMinutes[night_length_];

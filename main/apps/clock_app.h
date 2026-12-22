@@ -36,6 +36,9 @@ public:
 
     bool AlarmRinging() const { return ringing_; }
     bool NightLightOn() const { return night_on_; }
+    // Seconds to the next ring (the alarm, or put off); 0 while it rings, -1
+    // when none is due (off, or the clock is not known).
+    int SecondsToNextRing() const;
 
 private:
     enum class Page { kTimer, kAlarm, kNight };

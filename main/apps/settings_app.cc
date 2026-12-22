@@ -22,6 +22,7 @@ namespace {
 
 constexpr uint32_t kMutedText = 0xB0BEC5;
 constexpr int kSleepMinutes[] = {0, 1, 2, 5, 10};  // 0: never
+constexpr int kDeepMinutes[] = {0, 5, 15, 30, 60};  // Asleep this long; 0: never
 constexpr int kMinBrightness = 10;                 // Never dark by mistake
 
 lv_obj_t* MakeText(lv_obj_t* parent, const char* text, uint32_t color = 0xFFFFFF) {
@@ -107,27 +108,17 @@ SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
         [this](int value) { SetBrightness(value, true); });
 
     // Sleeping by itself after a while with nothing going on.
-    sleep_card_ = MakeCard(list, "Tự ngủ khi không dùng", 96);
-    lv_obj_t* row = lv_obj_create(sleep_card_);
-    PlainBox(row);
-    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
-    lv_obj_set_size(row, lv_pct(100), 44);
-    lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -8);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
-    for (int i = 0; i < kSleepChoices; ++i) {
-        char text[12];
-        if (kSleepMinutes[i] == 0)
-            snprintf(text, sizeof(text), "Tắt");
-        else
-            snprintf(text, sizeof(text), "%d ph", kSleepMinutes[i]);
-        sleep_buttons_[i] = MakeTextButton(row, text, 52, 42, [this, i]() {
-            if (hooks_.set_auto_sleep_minutes)
-                hooks_.set_auto_sleep_minutes(kSleepMinutes[i]);
-            ShowSleepChoice();
-        });
-    }
+    sleep_card_ = MakeMinutesCard(list, "Tự ngủ khi không dùng", kSleepMinutes, kSleepChoices,
+                                  sleep_buttons_, [this](int minutes) {
+                                      if (hooks_.set_auto_sleep_minutes)
+                                          hooks_.set_auto_sleep_minutes(minutes);
+                                  });
+    // Asleep for long: a deep sleep, which saves the battery.
+    deep_card_ = MakeMinutesCard(list, "Ngủ sâu (tiết kiệm pin) sau", kDeepMinutes, kDeepChoices,
+                                 deep_buttons_, [this](int minutes) {
+                                     if (hooks_.set_deep_sleep_minutes)
+                                         hooks_.set_deep_sleep_minutes(minutes);
+                                 });
 
     // The screen during stories.
     story_card_ = MakeCard(list, "Tắt màn hình\nkhi kể chuyện", 64);
@@ -335,6 +326,33 @@ void SettingsApp::OnShow() {
     Refresh();
 }
 
+lv_obj_t* SettingsApp::MakeMinutesCard(lv_obj_t* list, const char* title, const int* minutes,
+                                       int count, lv_obj_t** buttons,
+                                       std::function<void(int)> on_pick) {
+    lv_obj_t* card = MakeCard(list, title, 96);
+    lv_obj_t* row = lv_obj_create(card);
+    PlainBox(row);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_size(row, lv_pct(100), 44);
+    lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -8);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    for (int i = 0; i < count; ++i) {
+        const int value = minutes[i];
+        char text[12];
+        if (value == 0)
+            snprintf(text, sizeof(text), "Tắt");
+        else
+            snprintf(text, sizeof(text), "%d ph", value);
+        buttons[i] = MakeTextButton(row, text, 52, 42, [this, value, on_pick]() {
+            on_pick(value);
+            ShowSleepChoice();
+        });
+    }
+    return card;
+}
+
 lv_obj_t* SettingsApp::MakeCard(lv_obj_t* list, const char* title, int height, lv_obj_t** value) {
     lv_obj_t* card = lv_obj_create(list);
     PlainBox(card);
@@ -400,6 +418,7 @@ void SettingsApp::UpdateVisibility() {
     };
     show(brightness_card_, Board::GetInstance().GetBacklight() != nullptr);
     show(sleep_card_, hooks_.auto_sleep_minutes && hooks_.set_auto_sleep_minutes);
+    show(deep_card_, hooks_.deep_sleep_minutes && hooks_.set_deep_sleep_minutes);
     show(story_card_, hooks_.story_screen_off && hooks_.set_story_screen_off);
     show(sleep_now_button_, hooks_.sleep_now && charging_);
     show(wifi_button_, static_cast<bool>(hooks_.wifi_setup));
@@ -429,13 +448,18 @@ void SettingsApp::SetBrightness(int brightness, bool save) {
 }
 
 void SettingsApp::ShowSleepChoice() {
-    const int minutes = hooks_.auto_sleep_minutes ? hooks_.auto_sleep_minutes() : -1;
-    for (int i = 0; i < kSleepChoices; ++i) {
-        if (kSleepMinutes[i] == minutes)
-            lv_obj_add_state(sleep_buttons_[i], LV_STATE_CHECKED);
-        else
-            lv_obj_remove_state(sleep_buttons_[i], LV_STATE_CHECKED);
-    }
+    const auto show = [](lv_obj_t** buttons, const int* choices, int count, int minutes) {
+        for (int i = 0; i < count; ++i) {
+            if (choices[i] == minutes)
+                lv_obj_add_state(buttons[i], LV_STATE_CHECKED);
+            else
+                lv_obj_remove_state(buttons[i], LV_STATE_CHECKED);
+        }
+    };
+    show(sleep_buttons_, kSleepMinutes, kSleepChoices,
+         hooks_.auto_sleep_minutes ? hooks_.auto_sleep_minutes() : -1);
+    show(deep_buttons_, kDeepMinutes, kDeepChoices,
+         hooks_.deep_sleep_minutes ? hooks_.deep_sleep_minutes() : -1);
 }
 
 void SettingsApp::Refresh() {

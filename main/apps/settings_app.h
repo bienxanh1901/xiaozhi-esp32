@@ -19,6 +19,10 @@ struct SettingsHooks {
     // Minutes with nothing going on before the board sleeps by itself; 0 is never.
     std::function<int()> auto_sleep_minutes;
     std::function<void(int)> set_auto_sleep_minutes;
+    // Minutes asleep before the board powers down into a deep sleep (woken by
+    // a touch, BOOT or the alarm); 0 is never.
+    std::function<int()> deep_sleep_minutes;
+    std::function<void(int)> set_deep_sleep_minutes;
     // Whether the screen goes dark while a story plays.
     std::function<bool()> story_screen_off;
     std::function<void(bool)> set_story_screen_off;
@@ -71,6 +75,9 @@ private:
     lv_obj_t* sleep_card_ = nullptr;
     static constexpr int kSleepChoices = 5;
     lv_obj_t* sleep_buttons_[kSleepChoices] = {};
+    lv_obj_t* deep_card_ = nullptr;
+    static constexpr int kDeepChoices = 5;
+    lv_obj_t* deep_buttons_[kDeepChoices] = {};
     lv_obj_t* story_card_ = nullptr;
     lv_obj_t* story_switch_ = nullptr;
     lv_obj_t* play_buttons_[PlayTime::kChoiceCount] = {};
@@ -101,6 +108,9 @@ private:
     void SetVolume(int volume);
     void SetBrightness(int brightness, bool save);
     void ShowSleepChoice();
+    // A card with a row of buttons, one per number of minutes (0: "Tắt").
+    lv_obj_t* MakeMinutesCard(lv_obj_t* list, const char* title, const int* minutes, int count,
+                              lv_obj_t** buttons, std::function<void(int)> on_pick);
     void BuildPlayCard(lv_obj_t* list);
     void ShowPlayTime();
     void BuildLock();

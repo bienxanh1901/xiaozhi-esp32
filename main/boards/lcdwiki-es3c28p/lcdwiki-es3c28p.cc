@@ -17,14 +17,16 @@
 #include "settings.h"
 #include "wifi_board.h"
 
-#include <esp_log.h>
 #include <driver/i2c_master.h>
+#include <driver/rtc_io.h>
+#include <driver/sdmmc_host.h>
 #include <driver/spi_common.h>
+#include <esp_log.h>
+#include <esp_sleep.h>
+#include <esp_timer.h>
+#include <esp_vfs_fat.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
-#include <esp_timer.h>
-#include <driver/sdmmc_host.h>
-#include <esp_vfs_fat.h>
 #include <sdmmc_cmd.h>
 
 #include "led/single_led.h"
@@ -160,6 +162,15 @@ private:
     std::atomic<int> auto_sleep_minutes_{2};
     std::atomic<int64_t> last_activity_ms_{0};
 
+    // Asleep this long (Settings, 15 minutes by default, 0 never) and not
+    // charging: the chip powers down into a deep sleep, which a touch, BOOT
+    // or the coming alarm wakes. Waking restarts the firmware. Not with the
+    // night light on, nor with the alarm close. Saved in NVS "power".
+    std::atomic<int> deep_sleep_minutes_{15};
+    int64_t sleep_started_ms_ = 0;
+    esp_lcd_panel_handle_t panel_ = nullptr;
+    bool woke_for_alarm_ = false;  // Out of a deep sleep for the alarm: stays dark
+
     // While a story plays the screen goes dark once nobody has touched it for
     // a while; a touch or BOOT lights it again and the story plays on. On by
     // default; Settings turns it off.
@@ -261,9 +272,85 @@ private:
         sleep_cover_ = MakeBlackCover();
         GetBacklight()->SetBrightness(0);
         sleeping_ = true;
+        sleep_started_ms_ = esp_timer_get_time() / 1000;
         // Ends any conversation and turns the wake word off; the microphone
         // then powers down on its own.
         Application::GetInstance().SetChatSuspended(true);
+    }
+
+    // From the LVGL task, which holds the lock.
+    void UpdateDeepSleep() {
+        const int minutes = deep_sleep_minutes_;
+        if (!sleeping_ || minutes <= 0 || launcher_ == nullptr || battery_gauge_->charging())
+            return;
+        const int64_t now_ms = esp_timer_get_time() / 1000;
+        if (now_ms - sleep_started_ms_ < int64_t{minutes} * 60 * 1000 || launcher_->NightLightOn())
+            return;
+        // Up again a little before the alarm, to start up and in case the clock
+        // ran a little fast or slow while asleep (a minute, and 0.5% of the
+        // time asleep; measured: 0.03% on the RTC clock this board uses).
+        const int alarm_s = launcher_->SecondsToNextAlarm();
+        int wake_s = 0;
+        if (alarm_s >= 0) {
+            const int margin_s = 60 + alarm_s / 200;
+            if (alarm_s <= margin_s + 60)
+                return;  // Too close: stay up for it
+            wake_s = alarm_s - margin_s;
+        }
+        EnterDeepSleep(wake_s);
+    }
+
+    // Does not return. `wake_s`: seconds to a timer wake, 0 for none.
+    void EnterDeepSleep(int wake_s) {
+        ESP_LOGI(TAG, "Deep sleep, %s", wake_s > 0 ? "up for the alarm later" : "until touched");
+        auto* codec = GetAudioCodec();
+        codec->EnableInput(false);
+        codec->EnableOutput(false);
+        esp_lcd_panel_disp_on_off(panel_, false);
+        esp_lcd_panel_disp_sleep(panel_, true);
+
+        // Held through the sleep: the backlight off, the amplifier off (low is
+        // on), the touch panel out of reset so it can wake the board.
+        GetBacklight()->SetBrightness(0);
+        const auto hold = [](gpio_num_t pin, int level) {
+            gpio_reset_pin(pin);
+            gpio_set_direction(pin, GPIO_MODE_OUTPUT);
+            gpio_set_level(pin, level);
+            gpio_hold_en(pin);
+        };
+        hold(DISPLAY_BACKLIGHT_PIN, DISPLAY_BACKLIGHT_OUTPUT_INVERT ? 1 : 0);
+        hold(AUDIO_CODEC_PA_PIN, 1);
+        hold(TOUCH_RST_PIN, 1);
+        gpio_deep_sleep_hold_en();
+
+        // A touch (the panel pulls its interrupt low) or BOOT wakes it.
+        esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+        for (gpio_num_t pin : {BOOT_BUTTON_GPIO, TOUCH_INT_PIN}) {
+            rtc_gpio_pullup_en(pin);
+            rtc_gpio_pulldown_dis(pin);
+        }
+        esp_sleep_enable_ext1_wakeup_io((1ULL << BOOT_BUTTON_GPIO) | (1ULL << TOUCH_INT_PIN),
+                                        ESP_EXT1_WAKEUP_ANY_LOW);
+        if (wake_s > 0)
+            esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(wake_s) * 1000 * 1000);
+        esp_deep_sleep_start();
+    }
+
+    // Out of a deep sleep: the pins it held are free again. Before anything
+    // drives them.
+    void ReleaseDeepSleepPins() {
+        gpio_deep_sleep_hold_dis();
+        for (gpio_num_t pin : {DISPLAY_BACKLIGHT_PIN, AUDIO_CODEC_PA_PIN, TOUCH_RST_PIN})
+            gpio_hold_dis(pin);
+        for (gpio_num_t pin : {BOOT_BUTTON_GPIO, TOUCH_INT_PIN}) {
+            if (rtc_gpio_is_valid_gpio(pin))
+                rtc_gpio_deinit(pin);
+        }
+        const uint32_t causes = esp_sleep_get_wakeup_causes();
+        woke_for_alarm_ = (causes & (1u << ESP_SLEEP_WAKEUP_TIMER)) != 0;
+        if (causes & ((1u << ESP_SLEEP_WAKEUP_TIMER) | (1u << ESP_SLEEP_WAKEUP_EXT1)))
+            ESP_LOGI(TAG, "Out of a deep sleep (%s)",
+                     woke_for_alarm_ ? "the alarm" : "touch or BOOT");
     }
 
     // Call with the display lock held.
@@ -410,6 +497,7 @@ private:
             self->UpdateTalkButton(Application::GetInstance().GetDeviceState());
             self->UpdateStoryScreen();
             self->UpdateAutoSleep();
+            self->UpdateDeepSleep();
         }, 100, this);
     }
 
@@ -578,6 +666,11 @@ private:
             NoteActivity();  // A fresh count from now
             Settings("power", true).SetInt("sleep_min", minutes);
         };
+        hooks.deep_sleep_minutes = [this]() { return deep_sleep_minutes_.load(); };
+        hooks.set_deep_sleep_minutes = [this](int minutes) {
+            deep_sleep_minutes_ = minutes;
+            Settings("power", true).SetInt("deep_min", minutes);
+        };
         hooks.story_screen_off = [this]() { return story_screen_off_.load(); };
         hooks.set_story_screen_off = [this](bool off) {
             story_screen_off_ = off;
@@ -600,6 +693,9 @@ private:
         launcher_->SetSettingsHooks(std::move(hooks));
         lv_obj_delete(boot_cover_);
         boot_cover_ = nullptr;
+        // Up early for the alarm: dark until it rings.
+        if (woke_for_alarm_)
+            EnterSleep();
     }
 
     void InitializeI2c() {
@@ -682,6 +778,7 @@ private:
         esp_lcd_panel_invert_color(panel, DISPLAY_INVERT_COLOR);
         esp_lcd_panel_swap_xy(panel, DISPLAY_SWAP_XY);
         esp_lcd_panel_mirror(panel, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y);
+        panel_ = panel;
         display_ = new EyeDisplay(panel_io, panel,
             DISPLAY_WIDTH, DISPLAY_HEIGHT,
             DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y,
@@ -692,19 +789,22 @@ private:
     }
 
     // What Settings saved: the brightness (100 until set there), sleeping by
-    // itself and the screen during stories.
+    // itself, the deep sleep and the screen during stories.
     void LoadSettings() {
         GetBacklight()->SetBrightness(Settings("display").GetInt("brightness", 100));
         Settings power("power");
         auto_sleep_minutes_ = power.GetInt("sleep_min", 2);
+        deep_sleep_minutes_ = power.GetInt("deep_min", 15);
         story_screen_off_ = power.GetInt("story_dark", 1) != 0;
-        ESP_LOGI(TAG, "Auto sleep %d min, story screen off %d", auto_sleep_minutes_.load(),
+        ESP_LOGI(TAG, "Auto sleep %d min, deep sleep %d min, story screen off %d",
+                 auto_sleep_minutes_.load(), deep_sleep_minutes_.load(),
                  story_screen_off_.load() ? 1 : 0);
     }
 
 public:
     LcdwikiEs3c28pBoard(): boot_button_(BOOT_BUTTON_GPIO)
     {
+        ReleaseDeepSleepPins();
         InitializeI2c();
         InitializeBatteryMonitor();
         InitializeSpi();

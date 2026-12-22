@@ -228,6 +228,10 @@ void Launcher::SetCharging(bool charging) { settings_->SetCharging(charging); }
 
 bool Launcher::IsTellingStories() const { return stories_->Telling(); }
 
+bool Launcher::NightLightOn() const { return clock_->NightLightOn(); }
+
+int Launcher::SecondsToNextAlarm() const { return clock_->SecondsToNextRing(); }
+
 bool Launcher::KeepsScreenOn() const {
     return clock_->AlarmRinging() || (current_ == App::kClock && !clock_->NightLightOn());
 }
