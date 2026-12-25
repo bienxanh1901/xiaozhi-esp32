@@ -105,9 +105,9 @@ public:
         lv_obj_set_style_bg_color(root_, lv_color_hex(kBackground), 0);
 
         lv_obj_t* bar = MakeTopBar(root_, MATERIAL_SYMBOLS_ARROW_BACK, [this]() { on_back_(); });
-        lv_obj_align(MakeTextLabel(bar, title), LV_ALIGN_LEFT_MID, kTopBarTitleLeft, 0);
-        info_ = MakeTextLabel(bar);
-        lv_obj_align(info_, LV_ALIGN_RIGHT_MID, -kRightReserve, 0);
+        lv_obj_t* text = MakeTopBarText(bar);
+        MakeTextLabel(text, title);
+        info_ = MakeTextLabel(text);
     }
 
     virtual ~GameView() {

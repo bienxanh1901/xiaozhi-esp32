@@ -90,4 +90,24 @@ inline lv_obj_t* MakeTopBar(lv_obj_t* parent, const char* icon, std::function<vo
     return bar;
 }
 
+// The part of a top bar that holds text. Put two labels in it, a title and a
+// score: they sit at its two ends, or one above the other if they do not both
+// fit on a line.
+inline lv_obj_t* MakeTopBarText(lv_obj_t* bar) {
+    lv_obj_t* box = lv_obj_create(bar);
+    PlainBox(box);
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_opa(box, LV_OPA_TRANSP, 0);
+    lv_obj_set_size(
+        box, lv_display_get_horizontal_resolution(nullptr) - kTopBarTitleLeft - kRightReserve,
+        lv_pct(100));
+    lv_obj_align(box, LV_ALIGN_LEFT_MID, kTopBarTitleLeft, 0);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(box, 8, 0);
+    lv_obj_set_style_pad_row(box, -4, 0);  // The font's lines are half the bar high
+    return box;
+}
+
 }  // namespace apps

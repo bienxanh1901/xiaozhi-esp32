@@ -409,10 +409,9 @@ public:
         lv_obj_set_style_bg_color(root_, lv_color_hex(kBackground), 0);
 
         lv_obj_t* bar = MakeTopBar(root_, MATERIAL_SYMBOLS_ARROW_BACK, [this]() { Back(); });
-        title_ = MakeText(bar, topic_.name);
-        lv_obj_align(title_, LV_ALIGN_LEFT_MID, kTopBarTitleLeft, 0);
-        info_ = MakeText(bar);
-        lv_obj_align(info_, LV_ALIGN_RIGHT_MID, -kRightReserve, 0);
+        lv_obj_t* text = MakeTopBarText(bar);
+        title_ = MakeText(text, topic_.name);
+        info_ = MakeText(text);
 
         BuildCards();
         BuildQuiz();
@@ -1029,10 +1028,10 @@ void EnglishApp::BuildMenu() {
     lv_obj_set_style_bg_opa(menu_, LV_OPA_TRANSP, 0);
 
     lv_obj_t* bar = MakeTopBar(menu_, MATERIAL_SYMBOLS_HOME, [this]() { on_exit_(); });
-    lv_obj_align(MakeText(bar, "English"), LV_ALIGN_LEFT_MID, kTopBarTitleLeft, 0);
+    lv_obj_t* text = MakeTopBarText(bar);
+    MakeText(text, "English");
     // Days in a row with a finished round.
-    streak_label_ = MakeText(bar, "", kStarColor);
-    lv_obj_align(streak_label_, LV_ALIGN_RIGHT_MID, -kRightReserve, 0);
+    streak_label_ = MakeText(text, "", kStarColor);
 
     // Two columns of tiles on a 320 pixel wide screen, more on a wider one, in a
     // list that scrolls under the top bar.
