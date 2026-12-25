@@ -573,7 +573,8 @@ private:
         quiz_meaning_ = MakeMeaning(quiz_, quiz_picture_->obj());
 
         // The answers stacked on the right: long words fit, and big targets.
-        const int left = 12 + kPicture + 16, w = LV_HOR_RES - left - 10, h = 52, gap = 6;
+        const int left = 12 + kPicture + 16, w = LV_HOR_RES - left - 10, gap = 6;
+        const int h = (LV_VER_RES - kTopBar - 28) / Quiz::kChoices;
         for (int i = 0; i < Quiz::kChoices; ++i) {
             choices_[i] = MakeButton(quiz_, w, h, kSurface, [this, i]() { QuizAnswer(i); });
             lv_obj_set_pos(choices_[i], left, 6 + i * (h + gap));
@@ -1006,7 +1007,8 @@ void EnglishApp::BuildMenu() {
     streak_label_ = MakeText(bar, "", kStarColor);
     lv_obj_align(streak_label_, LV_ALIGN_RIGHT_MID, -kRightReserve, 0);
 
-    // Two columns of tiles in a list that scrolls under the top bar.
+    // Two columns of tiles on a 320 pixel wide screen, more on a wider one, in a
+    // list that scrolls under the top bar.
     lv_obj_t* list = lv_obj_create(menu_);
     PlainBox(list);
     lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
@@ -1018,12 +1020,14 @@ void EnglishApp::BuildMenu() {
 
     // A topic with pictures shows its first word's picture on the tile.
     covers_.assign(english::TopicCount(), lv_image_dsc_t{});
-    const int w = 148, h = 70, gap = 8, top = 4, picture = 44;
+    const int h = 70, gap = 8, top = 4, picture = 44;
+    const int columns = std::max<int>(2, LV_HOR_RES / 156);
+    const int w = (LV_HOR_RES - gap * (columns + 1)) / columns;
     for (int i = 0; i < english::TopicCount(); ++i) {
         const Topic& topic = english::GetTopic(i);
         lv_obj_t* tile = lv_button_create(list);
         lv_obj_set_size(tile, w, h);
-        lv_obj_set_pos(tile, gap + (i % 2) * (w + gap), top + (i / 2) * (h + 4));
+        lv_obj_set_pos(tile, gap + (i % columns) * (w + gap), top + (i / columns) * (h + 4));
         lv_obj_set_style_radius(tile, 14, 0);
         lv_obj_set_style_shadow_width(tile, 0, 0);
         lv_obj_set_style_pad_all(tile, 0, 0);

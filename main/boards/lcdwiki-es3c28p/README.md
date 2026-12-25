@@ -284,7 +284,7 @@ the usual status bar and chat text underneath.
 
 The top-right corner shows the battery icon and percentage, refreshed every
 10 seconds: red at 15% or below, a green bolt while charging. The TP4054
-charge status is not wired to a GPIO, so `battery_gauge.*` works from the
+charge status is not wired to a GPIO, so `../lcdwiki-common/battery_gauge.*` works from the
 voltage on GPIO9 (a 200k/200k divider), sampled every second: charging is a
 USB connection to a computer, or the jump of 90 mV or more when a charger is
 plugged in or pulled, or a steady rise over five minutes. Charging lifts the

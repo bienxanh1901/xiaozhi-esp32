@@ -1,72 +1,81 @@
-#include "application.h"
-#include "button.h"
-#include "codecs/es8311_audio_codec.h"
+// app_board.h uses the pins and the tag.
 #include "config.h"
-#include "display/lcd_display.h"
-#include "led/single_led.h"
-#include "mcp_server.h"
-#include "wifi_board.h"
-
-#include <driver/i2c_master.h>
-#include <driver/spi_common.h>
-#include <esp_lcd_panel_io.h>
-#include <esp_lcd_panel_ops.h>
-#include <esp_lcd_st77922.h>
-#include <esp_log.h>
-#include <esp_lvgl_port.h>
-#include <lvgl.h>
-
 #define TAG "LCDWikiES3C35P"
 
-// ---- ST77922 touch controller (I2C addr 0x55, FT6336G-compatible) ----
-#define TOUCH_I2C_ADDR 0x55
-#define TOUCH_REG_INFO 0x0010
-#define TOUCH_REG_MAX_TOUCHES 0x0009
-#define TOUCH_REG_POINT0 0x0014
+#include "app_board.h"
+#include "mcp_server.h"
 
-static_assert(!DISPLAY_SWAP_XY, "ST77922 does not support swapping the X and Y axes");
+#include <algorithm>
 
-static i2c_master_dev_handle_t touch_dev_handle = NULL;
-static uint8_t touch_max_points = 1;
+#include <driver/spi_common.h>
+#include <esp_heap_caps.h>
+#include <esp_lcd_panel_interface.h>
+#include <esp_lcd_panel_io.h>
+#include <esp_lcd_st77922.h>
 
-static esp_err_t touch_i2c_read(uint16_t reg, uint8_t* data, size_t len) {
-    if (touch_dev_handle == NULL)
-        return ESP_FAIL;
-    uint8_t wbuf[2] = {(uint8_t)(reg >> 8), (uint8_t)(reg & 0xFF)};
-    return i2c_master_transmit_receive(touch_dev_handle, wbuf, 2, data, len, 100);
-}
-
-static void touchpad_read(lv_indev_t*, lv_indev_data_t* data) {
-    static int16_t last_x = 0, last_y = 0;
-    data->point.x = last_x;
-    data->point.y = last_y;
-    data->state = LV_INDEV_STATE_RELEASED;
-
-    if (touch_dev_handle == NULL)
-        return;
-    uint8_t info;
-    if (touch_i2c_read(TOUCH_REG_INFO, &info, 1) != ESP_OK)
-        return;
-    if (info & 0x08) {
-        uint8_t buf[7 * 5];
-        if (touch_i2c_read(TOUCH_REG_POINT0, buf, 7 * touch_max_points) == ESP_OK) {
-            for (int i = 0; i < touch_max_points; i++) {
-                if (buf[i * 7] & 0x80) {
-                    int16_t x = ((buf[i * 7] & 0x3F) << 8) | buf[i * 7 + 1];
-                    int16_t y = ((buf[i * 7 + 2] & 0x3F) << 8) | buf[i * 7 + 3];
-                    // Ignore jitter < 4px to reduce unwanted scroll on tap
-                    int16_t dx = x - last_x, dy = y - last_y;
-                    if (dx > 3 || dx < -3 || dy > 3 || dy < -3) {
-                        last_x = x;
-                        last_y = y;
-                    }
-                    data->state = LV_INDEV_STATE_PRESSED;
-                    break;
-                }
-            }
-        }
+// The ST77922 is a portrait panel and cannot swap its axes. This stands in for
+// it as a landscape panel: each strip is turned a quarter in memory and sent on.
+// The strip's own transfer reports when it is done, as without it.
+class LandscapePanel {
+public:
+    // Strips of up to `max_pixels`, one at a time.
+    static esp_lcd_panel_handle_t Create(esp_lcd_panel_handle_t panel, size_t max_pixels) {
+        auto* self = new LandscapePanel(panel, max_pixels);
+        return &self->base_;
     }
-}
+
+private:
+    esp_lcd_panel_t base_ = {};  // First: the handle points at it
+    esp_lcd_panel_handle_t panel_;
+    size_t max_pixels_;
+    uint16_t* strip_;
+
+    LandscapePanel(esp_lcd_panel_handle_t panel, size_t max_pixels)
+        : panel_(panel), max_pixels_(max_pixels) {
+        strip_ = static_cast<uint16_t*>(
+            heap_caps_malloc(max_pixels * sizeof(uint16_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+        ESP_ERROR_CHECK(strip_ != nullptr ? ESP_OK : ESP_ERR_NO_MEM);
+        base_.user_data = this;
+        base_.draw_bitmap = Draw;
+        base_.disp_on_off = [](esp_lcd_panel_t* p, bool on) {
+            return esp_lcd_panel_disp_on_off(From(p)->panel_, on);
+        };
+        base_.disp_sleep = [](esp_lcd_panel_t* p, bool sleep) {
+            return esp_lcd_panel_disp_sleep(From(p)->panel_, sleep);
+        };
+        base_.invert_color = [](esp_lcd_panel_t* p, bool invert) {
+            return esp_lcd_panel_invert_color(From(p)->panel_, invert);
+        };
+        // Turned here, not by the panel.
+        base_.mirror = [](esp_lcd_panel_t*, bool, bool) { return ESP_OK; };
+        base_.swap_xy = [](esp_lcd_panel_t*, bool) { return ESP_OK; };
+    }
+
+    static LandscapePanel* From(esp_lcd_panel_t* p) {
+        return static_cast<LandscapePanel*>(p->user_data);
+    }
+
+    static esp_err_t Draw(esp_lcd_panel_t* p, int x1, int y1, int x2, int y2, const void* data) {
+        auto* self = From(p);
+        const int w = x2 - x1, h = y2 - y1;
+        // The panel takes multiples of four across, which is down the screen
+        // here. LVGL's areas are rounded to that; the single white lines the
+        // display starts with are not, and are not needed.
+        if (w <= 0 || h <= 0 || y1 % 4 != 0 || h % 4 != 0)
+            return ESP_OK;
+        if (static_cast<size_t>(w) * h > self->max_pixels_)
+            return ESP_ERR_INVALID_SIZE;
+        // Screen (x, y) is the panel's (width - 1 - y, x).
+        const auto* src = static_cast<const uint16_t*>(data);
+        for (int y = 0; y < h; ++y) {
+            uint16_t* out = self->strip_ + (h - 1 - y);
+            for (int x = 0; x < w; ++x, out += h)
+                *out = *src++;
+        }
+        return esp_lcd_panel_draw_bitmap(self->panel_, DISPLAY_HEIGHT - y2, x1, DISPLAY_HEIGHT - y1,
+                                         x2, self->strip_);
+    }
+};
 
 // ---- ST77922 init commands ----
 static const st77922_lcd_init_cmd_t lcd_init_cmds[] = {
@@ -156,88 +165,92 @@ static const st77922_lcd_init_cmd_t lcd_init_cmds[] = {
     {0x35, (uint8_t[]){0x01}, 1, 20},
 };
 
-// ---- Display class with ST77922 4-pixel alignment ----
-static void st77922_rounder_cb(lv_event_t* e) {
-    lv_area_t* area = (lv_area_t*)lv_event_get_param(e);
-    area->x1 = (area->x1 >> 2) << 2;
-    area->x2 = ((area->x2 >> 2) << 2) + 3;
-}
+// The touch controller inside the ST77922.
+class TouchDriver {
+public:
+    bool Init(i2c_master_bus_handle_t bus) {
+        gpio_config_t rst_cfg = {.pin_bit_mask = 1ULL << TOUCH_RST_PIN, .mode = GPIO_MODE_OUTPUT};
+        gpio_config(&rst_cfg);
+        gpio_set_level(TOUCH_RST_PIN, 0);
+        vTaskDelay(pdMS_TO_TICKS(10));
+        gpio_set_level(TOUCH_RST_PIN, 1);
+        vTaskDelay(pdMS_TO_TICKS(100));
 
-class ST77922_Display : public LcdDisplay {
-private:
-    void LvglInit(bool mirror_x, bool mirror_y, bool swap_xy) {
-        lv_init();
-        lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
-        port_cfg.task_priority = 1;
-#if CONFIG_SOC_CPU_CORES_NUM > 1
-        port_cfg.task_affinity = 1;
-#endif
-        lvgl_port_init(&port_cfg);
-
-        const lvgl_port_display_cfg_t display_cfg = {
-            .io_handle = panel_io_,
-            .panel_handle = panel_,
-            .control_handle = nullptr,
-            .buffer_size = static_cast<uint32_t>(DISPLAY_BUFFER_SIZE),
-            .double_buffer = false,
-            .trans_size = 0,
-            .hres = static_cast<uint32_t>(DISPLAY_WIDTH),
-            .vres = static_cast<uint32_t>(DISPLAY_HEIGHT),
-            .monochrome = false,
-            .rotation =
-                {
-                    .swap_xy = swap_xy,
-                    .mirror_x = mirror_x,
-                    .mirror_y = mirror_y,
-                },
-            .color_format = LV_COLOR_FORMAT_RGB565,
-            .flags =
-                {
-                    .buff_dma = 1,
-                    .buff_spiram = 0,
-                    .sw_rotate = 0,
-                    .swap_bytes = 1,
-                    .full_refresh = 0,
-                    .direct_mode = 0,
-                },
+        i2c_device_config_t cfg = {
+            .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+            .device_address = TOUCH_I2C_ADDR,
+            .scl_speed_hz = 400000,
         };
-        display_ = lvgl_port_add_disp(&display_cfg);
-        if (display_ != nullptr) {
-            lv_display_add_event_cb(display_, st77922_rounder_cb, LV_EVENT_INVALIDATE_AREA,
-                                    nullptr);
-        }
+        if (i2c_master_bus_add_device(bus, &cfg, &dev_) != ESP_OK)
+            return false;
+        uint8_t points = 0;
+        if (ReadRegister(kRegMaxTouches, &points, 1) != ESP_OK)
+            return false;
+        max_points_ = std::clamp<int>(points, 1, kMaxPoints);
+        ESP_LOGI(TAG, "Touch panel, %d points", max_points_);
+        return true;
     }
 
-public:
-    ST77922_Display(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel, int width,
-                    int height, int offset_x, int offset_y, bool mirror_x, bool mirror_y,
-                    bool swap_xy)
-        : LcdDisplay(panel_io, panel, width, height) {
-        LvglInit(mirror_x, mirror_y, swap_xy);
-        if (offset_x != 0 || offset_y != 0) {
-            lv_display_set_offset(display_, offset_x, offset_y);
+    bool Read(bool& touched, uint16_t& x, uint16_t& y) {
+        touched = false;
+        x = y = 0;
+        uint8_t info;
+        if (ReadRegister(kRegInfo, &info, 1) != ESP_OK)
+            return false;
+        if ((info & 0x08) == 0)
+            return true;  // No new coordinates
+        // All the points at once: this is what empties the panel's buffer.
+        uint8_t buf[kPointBytes * kMaxPoints];
+        if (ReadRegister(kRegPoint0, buf, kPointBytes * max_points_) != ESP_OK)
+            return false;
+        for (int i = 0; i < max_points_; ++i) {
+            const uint8_t* p = buf + i * kPointBytes;
+            if ((p[0] & 0x80) == 0)
+                continue;
+            const uint16_t px = ((p[0] & 0x3F) << 8) | p[1];
+            const uint16_t py = ((p[2] & 0x3F) << 8) | p[3];
+            if (px >= DISPLAY_HEIGHT || py >= DISPLAY_WIDTH)
+                continue;
+            touched = true;
+            x = px;
+            y = py;
+            break;
         }
+        return true;
+    }
+
+private:
+    static constexpr uint16_t kRegMaxTouches = 0x0009;
+    static constexpr uint16_t kRegInfo = 0x0010;
+    static constexpr uint16_t kRegPoint0 = 0x0014;
+    static constexpr int kPointBytes = 7;
+    static constexpr int kMaxPoints = 5;
+
+    i2c_master_dev_handle_t dev_ = nullptr;
+    int max_points_ = 1;
+
+    esp_err_t ReadRegister(uint16_t reg, uint8_t* data, size_t size) {
+        const uint8_t address[2] = {static_cast<uint8_t>(reg >> 8), static_cast<uint8_t>(reg)};
+        return i2c_master_transmit_receive(dev_, address, sizeof(address), data, size, 50);
     }
 };
 
-class LCDWikiES3C35P_Board : public WifiBoard {
+class LCDWikiES3C35P_Board : public LcdwikiAppBoard {
 private:
-    Button boot_button_;
-    i2c_master_bus_handle_t i2c_bus_;
-    ST77922_Display* display_;
+    TouchDriver touch_;
 
-    void InitializeI2c() {
-        i2c_master_bus_config_t i2c_bus_cfg = {
-            .i2c_port = I2C_NUM_0,
-            .sda_io_num = AUDIO_CODEC_I2C_SDA_PIN,
-            .scl_io_num = AUDIO_CODEC_I2C_SCL_PIN,
-            .clk_source = I2C_CLK_SRC_DEFAULT,
-            .glitch_ignore_cnt = 7,
-            .intr_priority = 0,
-            .trans_queue_depth = 0,
-            .flags = {.enable_internal_pullup = 1},
-        };
-        ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_bus_cfg, &i2c_bus_));
+    // The panel takes areas that start and end on a multiple of four pixels
+    // across, which is down the turned screen.
+    static void RoundArea(lv_event_t* e) {
+        auto* area = static_cast<lv_area_t*>(lv_event_get_param(e));
+        area->y1 = area->y1 & ~3;
+        area->y2 = area->y2 | 3;
+    }
+
+    bool InitializeTouchPanel() override { return touch_.Init(codec_i2c_bus_); }
+
+    bool ReadTouchPanel(bool& touched, uint16_t& x, uint16_t& y) override {
+        return touch_.Read(touched, x, y);
     }
 
     void InitializeQspiBus() {
@@ -248,11 +261,12 @@ private:
         buscfg.data1_io_num = DISPLAY_DATA1_PIN;
         buscfg.data2_io_num = DISPLAY_DATA2_PIN;
         buscfg.data3_io_num = DISPLAY_DATA3_PIN;
-        buscfg.max_transfer_sz = DISPLAY_BUFFER_SIZE * sizeof(uint16_t);
+        buscfg.max_transfer_sz = DISPLAY_WIDTH * DISPLAY_HEIGHT * sizeof(uint16_t);
         ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO));
     }
 
-    void InitializeLcdDisplay() {
+    void InitializeLcdDisplay() override {
+        InitializeQspiBus();
         esp_lcd_panel_io_handle_t panel_io = nullptr;
         esp_lcd_panel_handle_t panel = nullptr;
 
@@ -284,53 +298,17 @@ private:
         ESP_ERROR_CHECK(esp_lcd_panel_reset(panel));
         ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
         ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, DISPLAY_INVERT_COLOR));
-        ESP_ERROR_CHECK(esp_lcd_panel_mirror(panel, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y));
         ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
 
-        display_ = new ST77922_Display(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
-                                       DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X,
-                                       DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
-    }
-
-    void InitializeTouch() {
-        i2c_device_config_t dev_cfg = {
-            .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-            .device_address = TOUCH_I2C_ADDR,
-            .scl_speed_hz = 400000,
-        };
-        ESP_ERROR_CHECK(i2c_master_bus_add_device(i2c_bus_, &dev_cfg, &touch_dev_handle));
-
-        gpio_config_t rst_cfg = {.pin_bit_mask = (1ULL << TOUCH_RST_PIN), .mode = GPIO_MODE_OUTPUT};
-        gpio_config(&rst_cfg);
-        gpio_set_level(TOUCH_RST_PIN, 0);
-        vTaskDelay(pdMS_TO_TICKS(10));
-        gpio_set_level(TOUCH_RST_PIN, 1);
-        vTaskDelay(pdMS_TO_TICKS(100));
-
-        // Read max supported touch points
-        uint8_t max_pts;
-        if (touch_i2c_read(TOUCH_REG_MAX_TOUCHES, &max_pts, 1) == ESP_OK && max_pts > 0 &&
-            max_pts <= 5) {
-            touch_max_points = max_pts;
-        }
-        ESP_LOGI(TAG, "Touch max points: %d", touch_max_points);
-
-        lv_indev_t* indev = lv_indev_create();
-        lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
-        lv_indev_set_read_cb(indev, touchpad_read);
-        lv_indev_set_disp(indev, lv_display_get_default());
-        ESP_LOGI(TAG, "Touch initialized successfully");
-    }
-
-    void InitializeButtons() {
-        boot_button_.OnClick([this]() {
-            auto& app = Application::GetInstance();
-            if (app.GetDeviceState() == kDeviceStateStarting) {
-                EnterWifiConfigMode();
-                return;
-            }
-            app.ToggleChatState();
-        });
+        // SpiLcdDisplay draws in strips of 20 lines.
+        panel = LandscapePanel::Create(panel, DISPLAY_WIDTH * 20);
+        panel_ = panel;
+        display_ =
+            new EyeDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_OFFSET_X,
+                           DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+        DisplayLockGuard lock(display_);
+        lv_display_add_event_cb(lv_display_get_default(), RoundArea, LV_EVENT_INVALIDATE_AREA,
+                                nullptr);
     }
 
     void InitializeTools() {
@@ -345,34 +323,9 @@ private:
     }
 
 public:
-    LCDWikiES3C35P_Board() : boot_button_(BOOT_BUTTON_GPIO) {
-        InitializeI2c();
-        InitializeQspiBus();
-        InitializeLcdDisplay();
-        InitializeTouch();
-        InitializeButtons();
+    LCDWikiES3C35P_Board() {
+        InitializeBoard();
         InitializeTools();
-        GetBacklight()->RestoreBrightness();
-    }
-
-    virtual AudioCodec* GetAudioCodec() override {
-        static Es8311AudioCodec audio_codec(
-            i2c_bus_, I2C_NUM_0, AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE,
-            AUDIO_I2S_GPIO_MCLK, AUDIO_I2S_GPIO_BCLK, AUDIO_I2S_GPIO_WS, AUDIO_I2S_GPIO_DOUT,
-            AUDIO_I2S_GPIO_DIN, AUDIO_CODEC_PA_PIN, AUDIO_CODEC_ES8311_ADDR, true, true);
-        return &audio_codec;
-    }
-
-    virtual Display* GetDisplay() override { return display_; }
-
-    virtual Backlight* GetBacklight() override {
-        static PwmBacklight backlight(DISPLAY_BACKLIGHT_PIN, DISPLAY_BACKLIGHT_OUTPUT_INVERT);
-        return &backlight;
-    }
-
-    virtual Led* GetLed() override {
-        static SingleLed led(BUILTIN_LED_GPIO);
-        return &led;
     }
 };
 

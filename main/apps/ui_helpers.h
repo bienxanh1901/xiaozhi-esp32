@@ -50,6 +50,8 @@ inline void PlainBox(lv_obj_t* obj) {
     lv_obj_set_style_border_width(obj, 0, 0);
     lv_obj_set_style_pad_all(obj, 0, 0);
     lv_obj_set_style_radius(obj, 0, 0);
+    // The default theme gives boxes dark text, unreadable on these screens.
+    lv_obj_set_style_text_color(obj, lv_color_white(), 0);
     lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
 }
 

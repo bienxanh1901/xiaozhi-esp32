@@ -40,6 +40,36 @@ lv_obj_t* MakeTextLabel(lv_obj_t* parent, const char* text = "") {
     return label;
 }
 
+// The games are laid out for a 320x240 screen: 320x184 pixels under the top
+// bar. A larger screen shows that area enlarged, as far as it fits, and in the
+// middle across. Positions and sizes below are for 320x240; these convert them.
+constexpr int kDesignWidth = 320;
+constexpr int kDesignHeight = 240 - kTopBar;
+constexpr lv_obj_flag_t kGameRoot = LV_OBJ_FLAG_USER_1;
+
+int FitScale() {  // Of 1024
+    return std::max<int>(1024, std::min(LV_HOR_RES * 1024 / kDesignWidth,
+                                        (LV_VER_RES - kTopBar) * 1024 / kDesignHeight));
+}
+int Fit(int length) { return length * FitScale() / 1024; }
+int Unfit(int length) { return length * 1024 / FitScale(); }
+
+void FitSize(lv_obj_t* obj, int w, int h) { lv_obj_set_size(obj, Fit(w), Fit(h)); }
+void FitWidth(lv_obj_t* obj, int w) { lv_obj_set_width(obj, Fit(w)); }
+// On the game itself the area starts under the bar; in a box, at its corner.
+void FitPos(lv_obj_t* obj, int x, int y) {
+    if (lv_obj_has_flag(lv_obj_get_parent(obj), kGameRoot)) {
+        lv_obj_set_pos(obj, (LV_HOR_RES - Fit(kDesignWidth)) / 2 + Fit(x),
+                       kTopBar + Fit(y - kTopBar));
+    } else {
+        lv_obj_set_pos(obj, Fit(x), Fit(y));
+    }
+}
+lv_obj_t* FitIconButton(lv_obj_t* parent, const char* icon, int w, int h,
+                        std::function<void()> on_click) {
+    return MakeIconButton(parent, icon, Fit(w), Fit(h), std::move(on_click));
+}
+
 }  // namespace
 
 // One open game: a full-screen panel with a back button, a title and a short
@@ -51,6 +81,7 @@ public:
         root_ = lv_obj_create(parent);
         PlainBox(root_);
         lv_obj_set_size(root_, lv_pct(100), lv_pct(100));
+        lv_obj_add_flag(root_, kGameRoot);
         lv_obj_set_style_bg_color(root_, lv_color_hex(kBackground), 0);
 
         lv_obj_t* bar = MakeTopBar(root_, MATERIAL_SYMBOLS_ARROW_BACK, [this]() { on_back_(); });
@@ -71,7 +102,7 @@ protected:
     // A message over the board that does something when tapped. Starts hidden.
     lv_obj_t* MakeBanner(std::function<void()> on_tap) {
         lv_obj_t* banner = MakeTextLabel(root_);
-        lv_obj_set_width(banner, 280);
+        FitWidth(banner, 280);
         lv_obj_set_style_text_align(banner, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_bg_color(banner, lv_color_hex(kWinColor), 0);
         lv_obj_set_style_bg_opa(banner, LV_OPA_COVER, 0);
@@ -123,8 +154,8 @@ public:
         const int cell = 56, gap = 4, left = 12, top = kTopBar + 4;
         for (int i = 0; i < games::TicTacToe::kCells; ++i) {
             lv_obj_t* button = lv_button_create(root_);
-            lv_obj_set_size(button, cell, cell);
-            lv_obj_set_pos(button, left + (i % 3) * (cell + gap), top + (i / 3) * (cell + gap));
+            FitSize(button, cell, cell);
+            FitPos(button, left + (i % 3) * (cell + gap), top + (i / 3) * (cell + gap));
             lv_obj_set_style_radius(button, 10, 0);
             lv_obj_set_style_shadow_width(button, 0, 0);
             lv_obj_set_style_pad_all(button, 0, 0);
@@ -137,15 +168,16 @@ public:
 
         const int panel = left + 3 * cell + 2 * gap + 8;
         status_ = MakeTextLabel(root_);
-        lv_obj_set_pos(status_, panel, top + 4);
-        lv_obj_set_width(status_, 320 - panel - 6);
+        FitPos(status_, panel, top + 4);
+        FitWidth(status_, 320 - panel - 6);
         lv_label_set_long_mode(status_, LV_LABEL_LONG_MODE_WRAP);
 
         score_ = MakeTextLabel(root_);
-        lv_obj_set_pos(score_, panel, top + 60);
+        FitPos(score_, panel, top + 60);
 
-        lv_obj_t* again = MakeIconButton(root_, MATERIAL_SYMBOLS_REFRESH, 88, 48, [this]() { NewRound(); });
-        lv_obj_set_pos(again, panel, top + 124);
+        lv_obj_t* again =
+            FitIconButton(root_, MATERIAL_SYMBOLS_REFRESH, 88, 48, [this]() { NewRound(); });
+        FitPos(again, panel, top + 124);
 
         NewRound();
     }
@@ -237,8 +269,8 @@ public:
         const int w = 70, h = 56, gap = 4, left = (320 - (4 * w + 3 * gap)) / 2, top = kTopBar + 4;
         for (int i = 0; i < games::MemoryGame::kCards; ++i) {
             lv_obj_t* card = lv_button_create(root_);
-            lv_obj_set_size(card, w, h);
-            lv_obj_set_pos(card, left + (i % 4) * (w + gap), top + (i / 4) * (h + gap));
+            FitSize(card, w, h);
+            FitPos(card, left + (i % 4) * (w + gap), top + (i / 4) * (h + gap));
             lv_obj_set_style_radius(card, 10, 0);
             lv_obj_set_style_shadow_width(card, 0, 0);
             lv_obj_set_style_pad_all(card, 0, 0);
@@ -319,8 +351,8 @@ public:
 
         area_ = lv_obj_create(root_);
         PlainBox(area_);
-        lv_obj_set_size(area_, kCols * kCell, kRows * kCell);
-        lv_obj_set_pos(area_, (320 - kCols * kCell) / 2, kTopBar + 2);
+        FitSize(area_, kCols * kCell, kRows * kCell);
+        FitPos(area_, (320 - kCols * kCell) / 2, kTopBar + 2);
         lv_obj_set_style_bg_color(area_, lv_color_hex(0x0B0F12), 0);
         lv_obj_add_flag(area_, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(area_, OnPressed, LV_EVENT_PRESSED, this);
@@ -359,14 +391,14 @@ private:
         lv_obj_t* block = lv_obj_create(area_);
         PlainBox(block);
         lv_obj_remove_flag(block, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_size(block, kCell - 2, kCell - 2);
+        FitSize(block, kCell - 2, kCell - 2);
         lv_obj_set_style_radius(block, 4, 0);
         lv_obj_set_style_bg_color(block, lv_color_hex(color), 0);
         return block;
     }
 
     static void Put(lv_obj_t* block, const games::SnakeGame::Cell& cell) {
-        lv_obj_set_pos(block, cell.x * kCell + 1, cell.y * kCell + 1);
+        FitPos(block, cell.x * kCell + 1, cell.y * kCell + 1);
     }
 
     void ShowScore() {
@@ -388,8 +420,8 @@ private:
             lv_area_t area;
             lv_obj_get_coords(area_, &area);
             const auto& head = game_.Body().front();
-            game_.TurnToward(point.x - area.x1 - (head.x * kCell + kCell / 2),
-                             point.y - area.y1 - (head.y * kCell + kCell / 2));
+            game_.TurnToward(Unfit(point.x - area.x1) - (head.x * kCell + kCell / 2),
+                             Unfit(point.y - area.y1) - (head.y * kCell + kCell / 2));
         }
     }
 
@@ -485,8 +517,8 @@ public:
         const int w = 148, h = 86, gap = 8, top = kTopBar + 4;
         for (int i = 0; i < games::CopyGame::kPads; ++i) {
             lv_obj_t* pad = lv_button_create(root_);
-            lv_obj_set_size(pad, w, h);
-            lv_obj_set_pos(pad, gap + (i % 2) * (w + gap), top + (i / 2) * (h + 4));
+            FitSize(pad, w, h);
+            FitPos(pad, gap + (i % 2) * (w + gap), top + (i / 2) * (h + 4));
             lv_obj_set_style_radius(pad, 14, 0);
             lv_obj_set_style_shadow_width(pad, 0, 0);
             lv_obj_set_style_bg_color(pad, lv_color_hex(kColors[i]), 0);
@@ -614,14 +646,14 @@ public:
         time_bar_ = lv_obj_create(root_);
         PlainBox(time_bar_);
         lv_obj_remove_flag(time_bar_, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_pos(time_bar_, 0, kTopBar);
-        lv_obj_set_size(time_bar_, 320, 4);
+        FitPos(time_bar_, 0, kTopBar);
+        FitSize(time_bar_, 320, 4);
         lv_obj_set_style_bg_color(time_bar_, lv_color_hex(kStarColor), 0);
 
         for (int i = 0; i < games::BopGame::kCells; ++i) {
             lv_obj_t* cell = lv_button_create(root_);
-            lv_obj_set_size(cell, w, h);
-            lv_obj_set_pos(cell, left + (i % 3) * (w + gap), top + (i / 3) * (h + gap));
+            FitSize(cell, w, h);
+            FitPos(cell, left + (i % 3) * (w + gap), top + (i / 3) * (h + gap));
             lv_obj_set_style_radius(cell, 12, 0);
             lv_obj_set_style_shadow_width(cell, 0, 0);
             lv_obj_set_style_pad_all(cell, 0, 0);
@@ -677,7 +709,7 @@ private:
         lv_obj_add_flag(banner_, LV_OBJ_FLAG_HIDDEN);
         game_.Reset();
         ShowScore();
-        lv_obj_set_width(time_bar_, 320);
+        FitWidth(time_bar_, 320);
         tick_ = lv_timer_create([](lv_timer_t* timer) {
             static_cast<BopView*>(lv_timer_get_user_data(timer))->Tick();
         }, kTickMs, this);
@@ -686,7 +718,7 @@ private:
     void Tick() {
         game_.Advance(kTickMs, HardwareRandom);
         ShowRobots();
-        lv_obj_set_width(time_bar_, 320 * game_.TimeLeftMs() / games::BopGame::kRoundMs);
+        FitWidth(time_bar_, 320 * game_.TimeLeftMs() / games::BopGame::kRoundMs);
         if (game_.IsOver()) GameOver();
     }
 
@@ -727,8 +759,8 @@ public:
         const int w = 98, h = 56, gap = 4, left = 9, top = kTopBar + 4;
         for (int i = 0; i < games::SlidePuzzle::kCells; ++i) {
             lv_obj_t* tile = lv_button_create(root_);
-            lv_obj_set_size(tile, w, h);
-            lv_obj_set_pos(tile, left + (i % 3) * (w + gap), top + (i / 3) * (h + gap));
+            FitSize(tile, w, h);
+            FitPos(tile, left + (i % 3) * (w + gap), top + (i / 3) * (h + gap));
             lv_obj_set_style_radius(tile, 12, 0);
             lv_obj_set_style_shadow_width(tile, 0, 0);
             lv_obj_set_style_pad_all(tile, 0, 0);
@@ -788,8 +820,8 @@ public:
         for (int col = 0; col < kCols; ++col) {
             // The whole column is the touch target: the discs are too small.
             lv_obj_t* column = lv_button_create(root_);
-            lv_obj_set_size(column, kColumn, kRows * kDisc);
-            lv_obj_set_pos(column, kLeft + col * kColumn, top);
+            FitSize(column, kColumn, kRows * kDisc);
+            FitPos(column, kLeft + col * kColumn, top);
             lv_obj_set_style_radius(column, 0, 0);
             lv_obj_set_style_shadow_width(column, 0, 0);
             lv_obj_set_style_pad_all(column, 0, 0);
@@ -801,8 +833,8 @@ public:
                 lv_obj_t* disc = lv_obj_create(column);
                 PlainBox(disc);
                 lv_obj_remove_flag(disc, LV_OBJ_FLAG_CLICKABLE);
-                lv_obj_set_size(disc, kDisc - 4, kDisc - 4);
-                lv_obj_set_pos(disc, (kColumn - kDisc + 4) / 2, (kRows - 1 - row) * kDisc + 2);
+                FitSize(disc, kDisc - 4, kDisc - 4);
+                FitPos(disc, (kColumn - kDisc + 4) / 2, (kRows - 1 - row) * kDisc + 2);
                 lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
                 lv_obj_set_style_border_color(disc, lv_color_white(), 0);
                 discs_[col][row] = disc;
@@ -811,13 +843,14 @@ public:
 
         const int panel = kLeft + kCols * kColumn + 8;
         status_ = MakeTextLabel(root_);
-        lv_obj_set_pos(status_, panel, top + 2);
-        lv_obj_set_width(status_, 320 - panel - 4);
+        FitPos(status_, panel, top + 2);
+        FitWidth(status_, 320 - panel - 4);
         lv_label_set_long_mode(status_, LV_LABEL_LONG_MODE_WRAP);
         score_ = MakeTextLabel(root_);
-        lv_obj_set_pos(score_, panel, top + 68);
-        lv_obj_t* again = MakeIconButton(root_, MATERIAL_SYMBOLS_REFRESH, 76, 48, [this]() { NewRound(); });
-        lv_obj_set_pos(again, panel, top + 128);
+        FitPos(score_, panel, top + 68);
+        lv_obj_t* again =
+            FitIconButton(root_, MATERIAL_SYMBOLS_REFRESH, 76, 48, [this]() { NewRound(); });
+        FitPos(again, panel, top + 128);
         NewRound();
     }
 
@@ -915,13 +948,13 @@ public:
         : GameView(parent, "Quick Sums", std::move(on_back)) {
         question_ = MakeTextLabel(root_);
         SetBigFont(question_);
-        lv_obj_align(question_, LV_ALIGN_TOP_MID, 0, kTopBar + 36);
+        lv_obj_align(question_, LV_ALIGN_TOP_MID, 0, kTopBar + Fit(36));
 
         const int w = 98, h = 72, gap = 4, left = 9, top = kTopBar + 100;
         for (int i = 0; i < games::SumsGame::kChoices; ++i) {
             lv_obj_t* button = lv_button_create(root_);
-            lv_obj_set_size(button, w, h);
-            lv_obj_set_pos(button, left + i * (w + gap), top);
+            FitSize(button, w, h);
+            FitPos(button, left + i * (w + gap), top);
             lv_obj_set_style_radius(button, 12, 0);
             lv_obj_set_style_shadow_width(button, 0, 0);
             lv_obj_set_style_pad_all(button, 0, 0);
@@ -1008,8 +1041,8 @@ public:
 
         area_ = lv_obj_create(root_);
         PlainBox(area_);
-        lv_obj_set_size(area_, Game::kWidth, Game::kHeight);
-        lv_obj_set_pos(area_, 0, kTopBar + 4);
+        FitSize(area_, Game::kWidth, Game::kHeight);
+        FitPos(area_, 0, kTopBar + 4);
         lv_obj_set_style_bg_color(area_, lv_color_hex(0x0B0F12), 0);
         lv_obj_add_flag(area_, LV_OBJ_FLAG_CLICKABLE);
         BindEvent(area_, LV_EVENT_PRESSED, [this]() { OnTouch(); });
@@ -1019,12 +1052,12 @@ public:
             lives_[i] = MakeIconLabel(area_, MATERIAL_SYMBOLS_FAVORITE);
             lv_obj_set_style_text_color(lives_[i], lv_color_hex(0xEF5350), 0);
             lv_obj_set_style_text_opa(lives_[i], LV_OPA_50, 0);
-            lv_obj_set_pos(lives_[i], 2 + i * 32, 0);
+            FitPos(lives_[i], 2 + i * 32, 0);
         }
         basket_ = lv_obj_create(area_);
         PlainBox(basket_);
         lv_obj_remove_flag(basket_, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_size(basket_, Game::kBasketWidth, Game::kHeight - Game::kBasketTop);
+        FitSize(basket_, Game::kBasketWidth, Game::kHeight - Game::kBasketTop);
         lv_obj_set_style_bg_color(basket_, lv_color_hex(kRobotColor), 0);
         lv_obj_set_style_radius(basket_, 8, 0);
         for (int i = 0; i < Game::kMaxItems; ++i) {
@@ -1067,7 +1100,7 @@ private:
     }
 
     void ShowField() {
-        lv_obj_set_pos(basket_, game_.BasketLeft(), Game::kBasketTop);
+        FitPos(basket_, game_.BasketLeft(), Game::kBasketTop);
         for (int i = 0; i < Game::kStartLives; ++i) {
             if (i < game_.Lives()) {
                 lv_obj_remove_flag(lives_[i], LV_OBJ_FLAG_HIDDEN);
@@ -1089,7 +1122,11 @@ private:
                     lv_obj_remove_flag(items_[i], LV_OBJ_FLAG_HIDDEN);
                 }
             }
-            if (item.active) lv_obj_set_pos(items_[i], item.x, item.y_milli / 1000);
+            if (item.active) {
+                // The icon keeps its size: in the middle of the item's square.
+                const int inset = (Fit(Game::kItemSize) - Game::kItemSize) / 2;
+                lv_obj_set_pos(items_[i], Fit(item.x) + inset, Fit(item.y_milli / 1000) + inset);
+            }
         }
     }
 
@@ -1107,7 +1144,9 @@ private:
         if (tick_ == nullptr) return;
         lv_point_t point;
         lv_indev_get_point(lv_indev_active(), &point);
-        game_.MoveBasket(point.x);
+        lv_area_t area;
+        lv_obj_get_coords(area_, &area);
+        game_.MoveBasket(Unfit(point.x - area.x1));
     }
 
     void Tick() {
@@ -1151,8 +1190,8 @@ public:
 
         area_ = lv_obj_create(root_);
         PlainBox(area_);
-        lv_obj_set_size(area_, Game::kWidth, kAreaHeight);
-        lv_obj_set_pos(area_, 0, kTopBar + 4);
+        FitSize(area_, Game::kWidth, kAreaHeight);
+        FitPos(area_, 0, kTopBar + 4);
         lv_obj_set_style_bg_color(area_, lv_color_hex(0x0B0F12), 0);
         lv_obj_add_flag(area_, LV_OBJ_FLAG_CLICKABLE);
         BindEvent(area_, LV_EVENT_PRESSED, [this]() {
@@ -1162,8 +1201,8 @@ public:
         lv_obj_t* ground = lv_obj_create(area_);
         PlainBox(ground);
         lv_obj_remove_flag(ground, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_size(ground, Game::kWidth, kAreaHeight - kGround);
-        lv_obj_set_pos(ground, 0, kGround);
+        FitSize(ground, Game::kWidth, kAreaHeight - kGround);
+        FitPos(ground, 0, kGround);
         lv_obj_set_style_bg_color(ground, lv_color_hex(0x37474F), 0);
 
         for (auto& block : blocks_) {
@@ -1175,6 +1214,9 @@ public:
             lv_obj_add_flag(block, LV_OBJ_FLAG_HIDDEN);
         }
         robot_ = MakeIconLabel(area_, MATERIAL_SYMBOLS_ROBOT_2);
+        // As large as the robot the blocks run into.
+        if (Fit(256) != 256)
+            lv_obj_set_style_transform_scale(robot_, Fit(256), 0);
         lv_obj_set_style_text_color(robot_, lv_color_hex(kRobotColor), 0);
         banner_ = MakeBanner([this]() {
             if (can_start_) Start();
@@ -1210,7 +1252,7 @@ private:
     }
 
     void ShowRobot() {
-        lv_obj_set_pos(robot_, Game::kRobotX, kGround - Game::kRobotSize - game_.RobotHeight());
+        FitPos(robot_, Game::kRobotX, kGround - Game::kRobotSize - game_.RobotHeight());
     }
 
     void ShowBlocks() {
@@ -1220,8 +1262,8 @@ private:
                 lv_obj_add_flag(blocks_[i], LV_OBJ_FLAG_HIDDEN);
                 continue;
             }
-            lv_obj_set_size(blocks_[i], Game::kBlockWidth, block.height);
-            lv_obj_set_pos(blocks_[i], block.x_milli / 1000, kGround - block.height);
+            FitSize(blocks_[i], Game::kBlockWidth, block.height);
+            FitPos(blocks_[i], block.x_milli / 1000, kGround - block.height);
             lv_obj_remove_flag(blocks_[i], LV_OBJ_FLAG_HIDDEN);
         }
     }
@@ -1276,8 +1318,8 @@ public:
         const int w = 72, h = 56, gap = 4, left = 10, top = kTopBar + 4;
         for (int i = 0; i < Game::kCells; ++i) {
             lv_obj_t* tile = lv_button_create(root_);
-            lv_obj_set_size(tile, w, h);
-            lv_obj_set_pos(tile, left + (i % Game::kCols) * (w + gap), top + (i / Game::kCols) * (h + gap));
+            FitSize(tile, w, h);
+            FitPos(tile, left + (i % Game::kCols) * (w + gap), top + (i / Game::kCols) * (h + gap));
             lv_obj_set_style_radius(tile, 10, 0);
             lv_obj_set_style_shadow_width(tile, 0, 0);
             lv_obj_set_style_border_color(tile, lv_color_white(), 0);
@@ -1353,9 +1395,9 @@ public:
         const int cell = 32, gap = 3, left = 10, top = kTopBar + 6;
         for (int i = 0; i < Game::kCells; ++i) {
             lv_obj_t* button = lv_button_create(root_);
-            lv_obj_set_size(button, cell, cell);
-            lv_obj_set_pos(button, left + (i % Game::kSize) * (cell + gap),
-                           top + (i / Game::kSize) * (cell + gap));
+            FitSize(button, cell, cell);
+            FitPos(button, left + (i % Game::kSize) * (cell + gap),
+                   top + (i / Game::kSize) * (cell + gap));
             lv_obj_set_style_radius(button, 8, 0);
             lv_obj_set_style_shadow_width(button, 0, 0);
             BindClick(button, [this, i]() { OnCell(i); });
@@ -1363,17 +1405,17 @@ public:
         }
         const int panel = left + Game::kSize * (cell + gap) + 8;
         status_ = MakeTextLabel(root_);
-        lv_obj_set_pos(status_, panel, top + 4);
-        lv_obj_set_width(status_, 320 - panel - 6);
+        FitPos(status_, panel, top + 4);
+        FitWidth(status_, 320 - panel - 6);
         lv_label_set_long_mode(status_, LV_LABEL_LONG_MODE_WRAP);
         // Try the same puzzle again from the start.
-        lv_obj_t* restart = MakeIconButton(root_, MATERIAL_SYMBOLS_REFRESH, 104, 44, [this]() {
+        lv_obj_t* restart = FitIconButton(root_, MATERIAL_SYMBOLS_REFRESH, 104, 44, [this]() {
             if (game_.IsSolved())
                 return;
             game_ = start_;
             Show();
         });
-        lv_obj_set_pos(restart, panel, top + 124);
+        FitPos(restart, panel, top + 124);
         banner_ = MakeBanner([this]() { NewPuzzle(); });
         NewPuzzle();
     }
@@ -1433,8 +1475,8 @@ public:
         const int size = Game::kSize * cell + (Game::kSize + 1) * gap;
         board_ = lv_obj_create(root_);
         PlainBox(board_);
-        lv_obj_set_size(board_, size, size);
-        lv_obj_set_pos(board_, left - gap, top - gap);
+        FitSize(board_, size, size);
+        FitPos(board_, left - gap, top - gap);
         lv_obj_set_style_radius(board_, 8, 0);
         lv_obj_set_style_bg_color(board_, lv_color_hex(0x1A2127), 0);
         lv_obj_add_flag(board_, LV_OBJ_FLAG_CLICKABLE);
@@ -1461,9 +1503,9 @@ public:
             lv_obj_t* tile = lv_obj_create(board_);
             PlainBox(tile);
             lv_obj_remove_flag(tile, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_set_size(tile, cell, cell);
-            lv_obj_set_pos(tile, gap + (i % Game::kSize) * (cell + gap),
-                           gap + (i / Game::kSize) * (cell + gap));
+            FitSize(tile, cell, cell);
+            FitPos(tile, gap + (i % Game::kSize) * (cell + gap),
+                   gap + (i / Game::kSize) * (cell + gap));
             lv_obj_set_style_radius(tile, 6, 0);
             numbers_[i] = MakeTextLabel(tile);
             lv_obj_center(numbers_[i]);
@@ -1473,20 +1515,20 @@ public:
         // Arrow buttons too: a swipe is hard for small fingers.
         const int panel = left + size + 4, b = 40;
         score_ = MakeTextLabel(root_);
-        lv_obj_set_pos(score_, panel, top);
+        FitPos(score_, panel, top);
         const int cx = panel + (320 - panel - b) / 2, row = top + 30;
-        lv_obj_set_pos(MakeIconButton(root_, MATERIAL_SYMBOLS_KEYBOARD_ARROW_UP, b, b,
-                                      [this]() { OnMove(Dir::kUp); }),
-                       cx, row);
-        lv_obj_set_pos(MakeIconButton(root_, MATERIAL_SYMBOLS_KEYBOARD_ARROW_LEFT, b, b,
-                                      [this]() { OnMove(Dir::kLeft); }),
-                       cx - b - 2, row + b + 4);
-        lv_obj_set_pos(MakeIconButton(root_, MATERIAL_SYMBOLS_KEYBOARD_ARROW_RIGHT, b, b,
-                                      [this]() { OnMove(Dir::kRight); }),
-                       cx + b + 2, row + b + 4);
-        lv_obj_set_pos(MakeIconButton(root_, MATERIAL_SYMBOLS_KEYBOARD_ARROW_DOWN, b, b,
-                                      [this]() { OnMove(Dir::kDown); }),
-                       cx, row + 2 * (b + 4));
+        FitPos(FitIconButton(root_, MATERIAL_SYMBOLS_KEYBOARD_ARROW_UP, b, b,
+                             [this]() { OnMove(Dir::kUp); }),
+               cx, row);
+        FitPos(FitIconButton(root_, MATERIAL_SYMBOLS_KEYBOARD_ARROW_LEFT, b, b,
+                             [this]() { OnMove(Dir::kLeft); }),
+               cx - b - 2, row + b + 4);
+        FitPos(FitIconButton(root_, MATERIAL_SYMBOLS_KEYBOARD_ARROW_RIGHT, b, b,
+                             [this]() { OnMove(Dir::kRight); }),
+               cx + b + 2, row + b + 4);
+        FitPos(FitIconButton(root_, MATERIAL_SYMBOLS_KEYBOARD_ARROW_DOWN, b, b,
+                             [this]() { OnMove(Dir::kDown); }),
+               cx, row + 2 * (b + 4));
         banner_ = MakeBanner([this]() { NewGame(); });
         NewGame();
     }
@@ -1598,8 +1640,8 @@ public:
         const int w = 98, h = 56, gap = 4, left = 9, top = kTopBar + 124;
         for (int i = 0; i < Game::kChoices; ++i) {
             lv_obj_t* button = lv_button_create(root_);
-            lv_obj_set_size(button, w, h);
-            lv_obj_set_pos(button, left + i * (w + gap), top);
+            FitSize(button, w, h);
+            FitPos(button, left + i * (w + gap), top);
             lv_obj_set_style_radius(button, 12, 0);
             lv_obj_set_style_shadow_width(button, 0, 0);
             lv_obj_set_style_pad_all(button, 0, 0);
@@ -1652,8 +1694,8 @@ private:
             const int slot = game_.Slot(i);
             lv_label_set_text(pictures_[i], kIcons[game_.Kind()]);
             lv_obj_set_style_text_color(pictures_[i], lv_color_hex(kColors[game_.Kind()]), 0);
-            lv_obj_set_pos(pictures_[i], left + (slot % Game::kSlotCols) * slot_w,
-                           top + (slot / Game::kSlotCols) * slot_h);
+            FitPos(pictures_[i], left + (slot % Game::kSlotCols) * slot_w,
+                   top + (slot / Game::kSlotCols) * slot_h);
             lv_obj_remove_flag(pictures_[i], LV_OBJ_FLAG_HIDDEN);
         }
         for (int i = 0; i < Game::kChoices; ++i) {
@@ -1697,8 +1739,8 @@ public:
 
         area_ = lv_obj_create(root_);
         PlainBox(area_);
-        lv_obj_set_size(area_, Game::kWidth, Game::kHeight);
-        lv_obj_set_pos(area_, 0, kTopBar + 4);
+        FitSize(area_, Game::kWidth, Game::kHeight);
+        FitPos(area_, 0, kTopBar + 4);
         lv_obj_set_style_bg_color(area_, lv_color_hex(0x0D2538), 0);
         lv_obj_add_flag(area_, LV_OBJ_FLAG_CLICKABLE);
         BindEvent(area_, LV_EVENT_PRESSED, [this]() { OnTouch(); });
@@ -1709,18 +1751,18 @@ public:
             lv_obj_t* balloon = lv_obj_create(area_);
             PlainBox(balloon);
             lv_obj_remove_flag(balloon, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_set_size(balloon, Game::kSize, Game::kSize);
+            FitSize(balloon, Game::kSize, Game::kSize);
             lv_obj_set_style_radius(balloon, LV_RADIUS_CIRCLE, 0);
             lv_obj_add_flag(balloon, LV_OBJ_FLAG_HIDDEN);
             // A shine, so it reads as a balloon rather than a dot.
             lv_obj_t* shine = lv_obj_create(balloon);
             PlainBox(shine);
             lv_obj_remove_flag(shine, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_set_size(shine, 10, 10);
+            FitSize(shine, 10, 10);
             lv_obj_set_style_radius(shine, LV_RADIUS_CIRCLE, 0);
             lv_obj_set_style_bg_color(shine, lv_color_white(), 0);
             lv_obj_set_style_bg_opa(shine, LV_OPA_60, 0);
-            lv_obj_set_pos(shine, 9, 8);
+            FitPos(shine, 9, 8);
             balloons_[i] = balloon;
         }
         for (int i = 0; i < Game::kColors; ++i)
@@ -1729,7 +1771,7 @@ public:
             lives_[i] = MakeIconLabel(area_, MATERIAL_SYMBOLS_FAVORITE);
             lv_obj_set_style_text_color(lives_[i], lv_color_hex(0xEF5350), 0);
             lv_obj_set_style_text_opa(lives_[i], LV_OPA_50, 0);
-            lv_obj_set_pos(lives_[i], 2 + i * 32, 0);
+            FitPos(lives_[i], 2 + i * 32, 0);
         }
         banner_ = MakeBanner([this]() {
             if (can_start_)
@@ -1782,7 +1824,7 @@ private:
                 shown_color_[i] = balloon.color;
                 lv_obj_set_style_bg_color(balloons_[i], lv_color_hex(colors_[balloon.color]), 0);
             }
-            lv_obj_set_pos(balloons_[i], balloon.x, balloon.y_milli / 1000);
+            FitPos(balloons_[i], balloon.x, balloon.y_milli / 1000);
             lv_obj_remove_flag(balloons_[i], LV_OBJ_FLAG_HIDDEN);
         }
     }
@@ -1806,7 +1848,7 @@ private:
         lv_indev_get_point(lv_indev_active(), &point);
         lv_area_t area;
         lv_obj_get_coords(area_, &area);
-        if (game_.Tap(point.x - area.x1, point.y - area.y1) >= 0) {
+        if (game_.Tap(Unfit(point.x - area.x1), Unfit(point.y - area.y1)) >= 0) {
             ShowField();
             ShowScore();
             PlaySound(Lang::Sounds::OGG_POPUP);
@@ -1884,7 +1926,8 @@ void GamesApp::BuildMenu() {
         {MATERIAL_SYMBOLS_FAVORITE, "How Many?", 0x00897B, [this]() { Open<CountView>(); }},
         {MATERIAL_SYMBOLS_ARROW_UPWARD, "Balloon Pop", 0x5E35B1, [this]() { Open<BalloonView>(); }},
     };
-    // Two columns of tiles in a list that scrolls under the top bar.
+    // Two columns of tiles on a 320 pixel wide screen, more on a wider one, in a
+    // list that scrolls under the top bar.
     lv_obj_t* list = lv_obj_create(menu_);
     PlainBox(list);
     lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
@@ -1894,12 +1937,15 @@ void GamesApp::BuildMenu() {
     lv_obj_set_pos(list, 0, kTopBar);
     lv_obj_set_size(list, lv_pct(100), LV_VER_RES - kTopBar);
 
-    const int w = 148, h = 56, gap = 8, top = 4;
+    const int h = 56, gap = 8, top = 4;
+    const int columns = std::max<int>(2, LV_HOR_RES / 156);
+    const int w = (LV_HOR_RES - gap * (columns + 1)) / columns;
     int index = 0;
     for (const auto& entry : entries) {
         lv_obj_t* tile = lv_button_create(list);
         lv_obj_set_size(tile, w, h);
-        lv_obj_set_pos(tile, gap + (index % 2) * (w + gap), top + (index / 2) * (h + 4));
+        lv_obj_set_pos(tile, gap + (index % columns) * (w + gap),
+                       top + (index / columns) * (h + 4));
         lv_obj_set_style_radius(tile, 14, 0);
         lv_obj_set_style_shadow_width(tile, 0, 0);
         lv_obj_set_style_pad_all(tile, 0, 0);

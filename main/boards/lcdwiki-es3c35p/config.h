@@ -14,6 +14,7 @@
 #define AUDIO_I2S_GPIO_DOUT GPIO_NUM_15
 
 #define AUDIO_CODEC_PA_PIN      GPIO_NUM_1
+#define AUDIO_CODEC_I2C_NUM     I2C_NUM_0
 #define AUDIO_CODEC_I2C_SDA_PIN GPIO_NUM_38
 #define AUDIO_CODEC_I2C_SCL_PIN GPIO_NUM_39
 #define AUDIO_CODEC_ES8311_ADDR ES8311_CODEC_DEFAULT_ADDR
@@ -34,8 +35,9 @@
 #define DISPLAY_BACKLIGHT_PIN   GPIO_NUM_41
 #define DISPLAY_BACKLIGHT_OUTPUT_INVERT false
 
-#define DISPLAY_WIDTH   320
-#define DISPLAY_HEIGHT  480
+// Landscape. The panel is portrait, 320x480; the board turns the picture.
+#define DISPLAY_WIDTH   480
+#define DISPLAY_HEIGHT  320
 #define DISPLAY_MIRROR_X        false
 #define DISPLAY_MIRROR_Y        false
 #define DISPLAY_SWAP_XY         false
@@ -45,10 +47,27 @@
 #define DISPLAY_OFFSET_X        0
 #define DISPLAY_OFFSET_Y        0
 
-#define DISPLAY_BUFFER_LINES    80
-#define DISPLAY_BUFFER_SIZE     (DISPLAY_WIDTH * DISPLAY_BUFFER_LINES)
-
 #define TOUCH_RST_PIN           GPIO_NUM_48
-#define TOUCH_INT_PIN           GPIO_NUM_47
+#define TOUCH_INT_PIN           GPIO_NUM_47  // Not an RTC pin: cannot wake a deep sleep
+#define TOUCH_I2C_ADDR          0x55
+// Map the panel's portrait touch coordinates onto the landscape screen.
+#define TOUCH_SWAP_XY           true
+#define TOUCH_MIRROR_X          false
+#define TOUCH_MIRROR_Y          true
+
+#define BATTERY_ADC_CHANNEL     ADC_CHANNEL_7  // GPIO8
+
+// MicroSD (SDMMC, 4-bit)
+#define SD_MOUNT_POINT          "/sdcard"
+#define SD_CLK_PIN              GPIO_NUM_5
+#define SD_CMD_PIN              GPIO_NUM_4
+#define SD_D0_PIN               GPIO_NUM_6
+#define SD_D1_PIN               GPIO_NUM_7
+#define SD_D2_PIN               GPIO_NUM_2
+#define SD_D3_PIN               GPIO_NUM_3
+
+// On-screen talk button, bottom-right corner (pixels)
+#define TALK_BUTTON_SIZE        72
+#define TALK_BUTTON_MARGIN      16
 
 #endif // _BOARD_CONFIG_H_

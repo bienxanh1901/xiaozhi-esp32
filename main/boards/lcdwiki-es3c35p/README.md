@@ -4,6 +4,16 @@
 
 资料文档: [https://www.lcdwiki.com/zh/3.5inch_ESP32-S3_Display](https://www.lcdwiki.com/zh/3.5inch_ESP32-S3_Display)
 
+## 主屏幕与应用
+
+本板与 ES3C28P 共用 `main/boards/lcdwiki-common/`（启动器、应用、SD 卡、电池电量、
+休眠），功能说明见 [`lcdwiki-es3c28p/README.md`](../lcdwiki-es3c28p/README.md)。不同之处：
+
+- 屏幕为横屏 480×320。面板本身是竖屏且不能交换 XY，由 `LandscapePanel` 在内存中
+  逐条旋转 90° 后发送（每条 20 行，额外占用约 19KB 内部 RAM）。
+- 触摸中断 IO47 不是 RTC 引脚，深度睡眠时触摸无法唤醒，只有 BOOT 键或闹钟可以。
+  因此深度睡眠默认关闭，可在 Settings 中开启。
+
 ## 产品规格
 
 | 项目 | 参数 |
@@ -117,12 +127,11 @@ idf.py build flash monitor
 
 | 配置项 | 值 | 原因 |
 |--------|-----|------|
-| `DISPLAY_WIDTH/HEIGHT` | 320×480 | 原生竖屏分辨率 |
+| `DISPLAY_WIDTH/HEIGHT` | 480×320 | 横屏；面板原生为竖屏 320×480 |
 | `DISPLAY_RGB_ORDER` | BGR | 面板实际色彩顺序 |
-| `SPI_DMA_CH_AUTO` + `max_transfer_sz` | 51KB | SPI 总线 DMA，缓冲在 SRAM 避免 PSRAM 中转 |
 | `buff_dma=1, buff_spiram=0` | SRAM DMA | SRAM 可直接 DMA 访问，无需中转缓冲 |
-| `buffer_size` | width×80 (51KB) | 部分刷新缓冲 |
-| `st77922_rounder_cb` | x 坐标 4 对齐 | ST77922 硬件要求，否则花屏 |
+| `buffer_size` | width×20 (19KB) | 部分刷新缓冲 |
+| `RoundArea` | 屏幕 y 坐标 4 对齐 | 即面板的 x 坐标，ST77922 硬件要求，否则花屏 |
 
 ### 触摸 ST77922 内置
 
@@ -144,10 +153,10 @@ idf.py build flash monitor
 
 ## 已知限制
 
-1. **ST77922 不支持 `swap_xy`** — 只能使用原生 320×480 竖屏
-2. **ST77922 要求 x 坐标 4 对齐** — 已通过 rounder_cb 自动处理
+1. **ST77922 不支持 `swap_xy`** — 横屏由软件旋转实现
+2. **ST77922 要求 x 坐标 4 对齐** — 已通过 `RoundArea` 自动处理
 3. **触摸无 DMA/中断** — 使用轮询方式读取，约 30fps
-4. **LVGL 缓冲在 SRAM** — 占用约 51KB，剩余 ~180KB 给其他模块
+4. **LVGL 缓冲在 SRAM** — 含旋转缓冲共约 38KB
 
 ## 文件结构
 
@@ -155,6 +164,6 @@ idf.py build flash monitor
 main/boards/lcdwiki-es3c35p/
   config.h          — 引脚/硬件配置宏
   config.json       — 构建目标 (esp32s3, 16MB Flash)
-  lcdwiki-es3c35p.cc — 板级初始化 (QSPI 显示 + I2C 触摸 + ES8311 音频 + LED)
+  lcdwiki-es3c35p.cc — 板级初始化 (QSPI 显示 + 横屏旋转 + I2C 触摸)，其余见 lcdwiki-common
   README.md         — 本文档
 ```

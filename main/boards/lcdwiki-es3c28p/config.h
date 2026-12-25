@@ -59,6 +59,8 @@
 #define TOUCH_MIRROR_X        false
 #define TOUCH_MIRROR_Y        true
 
+#define BATTERY_ADC_CHANNEL   ADC_CHANNEL_8  // GPIO9
+
 // MicroSD (SDMMC, 4-bit)
 #define SD_MOUNT_POINT        "/sdcard"
 #define SD_CLK_PIN            GPIO_NUM_38

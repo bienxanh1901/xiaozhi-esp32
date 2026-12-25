@@ -918,7 +918,9 @@ elseif(CONFIG_BOARD_TYPE_LCDWIKI_ES3C35P)
     set(BOARD_DIR "lcdwiki-es3c35p")
     set(BUILTIN_TEXT_FONT font_noto_sans_basic_20_4)
     set(BUILTIN_ICON_FONT font_material_symbols_20_4)
-    set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_128)
+    # The English app's word clips and pictures, as on the ES3C28P.
+    set(DEFAULT_ASSETS_EXTRA_FILES "${CMAKE_CURRENT_SOURCE_DIR}/apps/english_assets")
+    set(DEFAULT_EMOJI_COLLECTION noto-color-emoji_64)
 elseif(CONFIG_BOARD_TYPE_LC_S3_WIFI_1_54TFT)
     set(BOARD_DIR "lc-s3-wifi-1.54tft")
     set(BUILTIN_TEXT_FONT font_noto_sans_basic_20_4)
@@ -965,6 +967,11 @@ file(GLOB BOARD_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/boards/${BOARD_DIR}/*.c
 )
 list(APPEND SOURCES ${BOARD_SOURCES})
+if(CONFIG_BOARD_TYPE_LCDWIKI_ES3C28P OR CONFIG_BOARD_TYPE_LCDWIKI_ES3C35P)
+    # What the two boards share: the launcher, battery level and sleep.
+    list(APPEND SOURCES "boards/lcdwiki-common/battery_gauge.cc")
+    list(APPEND INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/boards/lcdwiki-common)
+endif()
 
 # Select one audio engine for each chip family
 if(CONFIG_IDF_TARGET_ESP32S3 OR CONFIG_IDF_TARGET_ESP32P4 OR CONFIG_IDF_TARGET_ESP32S31)
