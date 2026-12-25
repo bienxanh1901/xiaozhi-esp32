@@ -188,7 +188,7 @@ void ClockApp::BuildTimerPage(lv_obj_t* page) {
         lv_obj_set_pos(presets_[i], margin + i * (preset_w + gap), preset_y);
     }
 
-    const int row_y = preset_y + preset_h + 8, row_h = height - row_y - 6;
+    const int row_y = preset_y + preset_h + 8, row_h = std::min(height - row_y - 6, 140);
     timer_label_ = MakeBigLabel(page, 150);
     lv_obj_update_layout(timer_label_);
     lv_obj_set_style_transform_pivot_x(timer_label_, 0, 0);

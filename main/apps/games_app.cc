@@ -42,10 +42,12 @@ lv_obj_t* MakeTextLabel(lv_obj_t* parent, const char* text = "") {
 
 // The games are laid out for a 320x240 screen: 320x184 pixels under the top
 // bar. A larger screen shows that area enlarged, as far as it fits, and in the
-// middle across. Positions and sizes below are for 320x240; these convert them.
+// middle. On a tall screen a game of tiles is also stretched down. Positions and sizes below are
+// for 320x240; these convert them.
 constexpr int kDesignWidth = 320;
 constexpr int kDesignHeight = 240 - kTopBar;
 constexpr lv_obj_flag_t kGameRoot = LV_OBJ_FLAG_USER_1;
+constexpr lv_obj_flag_t kStretched = LV_OBJ_FLAG_USER_2;  // On the game's root
 
 int FitScale() {  // Of 1024
     return std::max<int>(1024, std::min(LV_HOR_RES * 1024 / kDesignWidth,
@@ -54,13 +56,31 @@ int FitScale() {  // Of 1024
 int Fit(int length) { return length * FitScale() / 1024; }
 int Unfit(int length) { return length * 1024 / FitScale(); }
 
-void FitSize(lv_obj_t* obj, int w, int h) { lv_obj_set_size(obj, Fit(w), Fit(h)); }
+// Down the screen, on the game itself. Stretched by no more than 1.7: tiles
+// should not become columns.
+int FitDown(lv_obj_t* root, int length) {
+    int scale = FitScale();
+    if (lv_obj_has_flag(root, kStretched))
+        scale = std::max<int>(
+            scale, std::min<int>(scale * 17 / 10, (LV_VER_RES - kTopBar) * 1024 / kDesignHeight));
+    return length * scale / 1024;
+}
+// Where the area starts: what a tall screen has left over is shared.
+int FitTop(lv_obj_t* root) {
+    return kTopBar + (LV_VER_RES - kTopBar - FitDown(root, kDesignHeight)) / 2;
+}
+
+void FitSize(lv_obj_t* obj, int w, int h) {
+    lv_obj_t* parent = lv_obj_get_parent(obj);
+    lv_obj_set_size(obj, Fit(w), lv_obj_has_flag(parent, kGameRoot) ? FitDown(parent, h) : Fit(h));
+}
 void FitWidth(lv_obj_t* obj, int w) { lv_obj_set_width(obj, Fit(w)); }
 // On the game itself the area starts under the bar; in a box, at its corner.
 void FitPos(lv_obj_t* obj, int x, int y) {
-    if (lv_obj_has_flag(lv_obj_get_parent(obj), kGameRoot)) {
+    lv_obj_t* parent = lv_obj_get_parent(obj);
+    if (lv_obj_has_flag(parent, kGameRoot)) {
         lv_obj_set_pos(obj, (LV_HOR_RES - Fit(kDesignWidth)) / 2 + Fit(x),
-                       kTopBar + Fit(y - kTopBar));
+                       FitTop(parent) + FitDown(parent, y - kTopBar));
     } else {
         lv_obj_set_pos(obj, Fit(x), Fit(y));
     }
@@ -266,6 +286,7 @@ class MemoryView : public GameView {
 public:
     MemoryView(lv_obj_t* parent, std::function<void()> on_back)
         : GameView(parent, "Memory", std::move(on_back)) {
+        lv_obj_add_flag(root_, kStretched);
         const int w = 70, h = 56, gap = 4, left = (320 - (4 * w + 3 * gap)) / 2, top = kTopBar + 4;
         for (int i = 0; i < games::MemoryGame::kCards; ++i) {
             lv_obj_t* card = lv_button_create(root_);
@@ -346,13 +367,13 @@ private:
 class SnakeView : public GameView {
 public:
     SnakeView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Snake", std::move(on_back)), game_(kCols, kRows) {
+        : GameView(parent, "Snake", std::move(on_back)), game_(kCols, Rows()) {
         best_ = Settings("games").GetInt("snake_best", 0);
 
         area_ = lv_obj_create(root_);
         PlainBox(area_);
-        FitSize(area_, kCols * kCell, kRows * kCell);
-        FitPos(area_, (320 - kCols * kCell) / 2, kTopBar + 2);
+        lv_obj_set_size(area_, Fit(kCols * kCell), Fit(Rows() * kCell));
+        lv_obj_align(area_, LV_ALIGN_TOP_MID, 0, kTopBar + Fit(2));
         lv_obj_set_style_bg_color(area_, lv_color_hex(0x0B0F12), 0);
         lv_obj_add_flag(area_, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(area_, OnPressed, LV_EVENT_PRESSED, this);
@@ -374,7 +395,8 @@ public:
 private:
     static constexpr int kCell = 16;
     static constexpr int kCols = 19;
-    static constexpr int kRows = 11;
+    // As many as fit: eleven at 320x240.
+    static int Rows() { return (Unfit(LV_VER_RES - kTopBar) - 2) / kCell; }
     enum class Phase { kReady, kPlaying, kOver };
 
     games::SnakeGame game_;
@@ -508,6 +530,7 @@ class CopyView : public GameView {
 public:
     CopyView(lv_obj_t* parent, std::function<void()> on_back)
         : GameView(parent, "Copy Me", std::move(on_back)) {
+        lv_obj_add_flag(root_, kStretched);
         best_ = Settings("games").GetInt("copy_best", 0);
         static constexpr const char* kIcons[games::CopyGame::kPads] = {
             MATERIAL_SYMBOLS_STAR, MATERIAL_SYMBOLS_FAVORITE, MATERIAL_SYMBOLS_MUSIC_NOTE,
@@ -640,6 +663,7 @@ class BopView : public GameView {
 public:
     BopView(lv_obj_t* parent, std::function<void()> on_back)
         : GameView(parent, "Bop!", std::move(on_back)) {
+        lv_obj_add_flag(root_, kStretched);
         best_ = Settings("games").GetInt("bop_best", 0);
         const int w = 98, h = 56, gap = 4, left = 9, top = kTopBar + 6;
 
@@ -756,6 +780,7 @@ class SlideView : public GameView {
 public:
     SlideView(lv_obj_t* parent, std::function<void()> on_back)
         : GameView(parent, "Slide Puzzle", std::move(on_back)) {
+        lv_obj_add_flag(root_, kStretched);
         const int w = 98, h = 56, gap = 4, left = 9, top = kTopBar + 4;
         for (int i = 0; i < games::SlidePuzzle::kCells; ++i) {
             lv_obj_t* tile = lv_button_create(root_);
@@ -946,9 +971,10 @@ class SumsView : public GameView {
 public:
     SumsView(lv_obj_t* parent, std::function<void()> on_back)
         : GameView(parent, "Quick Sums", std::move(on_back)) {
+        lv_obj_add_flag(root_, kStretched);
         question_ = MakeTextLabel(root_);
         SetBigFont(question_);
-        lv_obj_align(question_, LV_ALIGN_TOP_MID, 0, kTopBar + Fit(36));
+        lv_obj_align(question_, LV_ALIGN_TOP_MID, 0, FitTop(root_) + FitDown(root_, 36));
 
         const int w = 98, h = 72, gap = 4, left = 9, top = kTopBar + 100;
         for (int i = 0; i < games::SumsGame::kChoices; ++i) {
@@ -1314,6 +1340,7 @@ class OddOneView : public GameView {
 public:
     OddOneView(lv_obj_t* parent, std::function<void()> on_back)
         : GameView(parent, "Odd One Out", std::move(on_back)) {
+        lv_obj_add_flag(root_, kStretched);
         best_ = Settings("games").GetInt("odd_best", 0);
         const int w = 72, h = 56, gap = 4, left = 10, top = kTopBar + 4;
         for (int i = 0; i < Game::kCells; ++i) {
@@ -1633,6 +1660,7 @@ class CountView : public GameView {
 public:
     CountView(lv_obj_t* parent, std::function<void()> on_back)
         : GameView(parent, "How Many?", std::move(on_back)) {
+        lv_obj_add_flag(root_, kStretched);
         for (int i = 0; i < Game::kMaxCount; ++i) {
             pictures_[i] = MakeIconLabel(root_, "");
             lv_obj_add_flag(pictures_[i], LV_OBJ_FLAG_HIDDEN);

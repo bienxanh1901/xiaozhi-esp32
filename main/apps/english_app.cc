@@ -41,6 +41,7 @@ constexpr uint32_t kWrongColor = 0xC62828;
 constexpr uint32_t kMutedText = 0xB0BEC5;
 constexpr uint32_t kStarColor = 0xFFCA28;
 constexpr int kPicture = 104;     // Card picture diameter
+constexpr int kTallPicture = 184;  // On a tall screen
 constexpr int kButtonRow = 56;    // Bottom buttons height
 constexpr uint32_t kNextQuestionMs = 1500;  // Time to hear the word
 
@@ -248,11 +249,16 @@ void Enlarge(lv_obj_t* label, int percent) {
     lv_obj_set_style_transform_scale(label, 256 * percent / 100, 0);
 }
 
+// On a tall screen the text goes under the picture instead of beside it.
+bool Tall() { return LV_VER_RES > LV_HOR_RES; }
+
 // A round picture of a word: a color swatch, a digit, an icon or a letter.
 class WordPicture {
 public:
     WordPicture(lv_obj_t* parent, const Topic& topic, int size = kPicture)
-        : topic_(topic), image_dscs_(topic.count, lv_image_dsc_t{}) {
+        : topic_(topic),
+          zoom_(std::max(100, size * 100 / kPicture)),
+          image_dscs_(topic.count, lv_image_dsc_t{}) {
         circle_ = lv_obj_create(parent);
         PlainBox(circle_);
         lv_obj_set_size(circle_, size, size);
@@ -263,6 +269,8 @@ public:
         lv_obj_center(glyph_);
         image_ = lv_image_create(circle_);
         lv_obj_center(image_);
+        if (zoom_ != 100)
+            lv_image_set_scale(image_, 256 * zoom_ / 100);
         lv_obj_add_flag(image_, LV_OBJ_FLAG_HIDDEN);
         // The image passes taps on to the circle (which says the word).
         lv_obj_remove_flag(image_, LV_OBJ_FLAG_CLICKABLE);
@@ -332,6 +340,7 @@ public:
 private:
     static constexpr uint32_t kImageBackground = 0xECEFF1;
     const Topic& topic_;
+    const int zoom_;  // Percent, for a circle larger than kPicture
     lv_obj_t* circle_ = nullptr;
     lv_obj_t* glyph_ = nullptr;
     lv_obj_t* image_ = nullptr;
@@ -366,14 +375,14 @@ private:
         glyph_style_ = picture;
         if (picture == Picture::kIcon) {
             lv_obj_set_style_text_font(glyph_, &font_material_symbols_30_4, 0);
-            Enlarge(glyph_, 200);
+            Enlarge(glyph_, 200 * zoom_ / 100);
         } else if (picture == Picture::kNumber || picture == Picture::kLetter) {
             if (const lv_font_t* font = WordFont()) {
                 lv_obj_set_style_text_font(glyph_, font, 0);
             } else {
                 lv_obj_remove_local_style_prop(glyph_, LV_STYLE_TEXT_FONT, 0);
             }
-            Enlarge(glyph_, WordFont() != nullptr ? 170 : 220);
+            Enlarge(glyph_, (WordFont() != nullptr ? 170 : 220) * zoom_ / 100);
         }
     }
 };
@@ -496,6 +505,14 @@ private:
         return button;
     }
 
+    // Quiz and spelling: the picture on the left and the answers on the right,
+    // or on a tall screen the picture and its meaning above the answers.
+    static void PlaceQuestion(lv_obj_t* picture) {
+        lv_obj_align(picture, Tall() ? LV_ALIGN_TOP_MID : LV_ALIGN_TOP_LEFT, Tall() ? 0 : 12, 12);
+    }
+    static int AnswersLeft() { return Tall() ? 10 : 12 + kPicture + 16; }
+    static int AnswersTop() { return Tall() ? 12 + kPicture + 56 : 0; }
+
     lv_obj_t* MakeMeaning(lv_obj_t* parent, lv_obj_t* picture) {
         lv_obj_t* meaning = MakeText(parent, "", kMutedText);
         lv_obj_set_width(meaning, kPicture + 16);
@@ -507,24 +524,32 @@ private:
 
     void BuildCards() {
         cards_ = MakePanel();
-        card_picture_ = std::make_unique<WordPicture>(cards_, topic_);
-        lv_obj_align(card_picture_->obj(), LV_ALIGN_TOP_LEFT, 14, 10);
+        const bool tall = Tall();
+        const int size = tall ? kTallPicture : kPicture;
+        card_picture_ = std::make_unique<WordPicture>(cards_, topic_, size);
+        lv_obj_align(card_picture_->obj(), tall ? LV_ALIGN_TOP_MID : LV_ALIGN_TOP_LEFT,
+                     tall ? 0 : 14, 10);
         // Tapping the picture says the word again.
         lv_obj_add_flag(card_picture_->obj(), LV_OBJ_FLAG_CLICKABLE);
         BindClick(card_picture_->obj(), [this]() { SayWord(topic_.words[card_].en); });
 
-        const int text_left = 14 + kPicture + 14;
+        const int text_left = tall ? 8 : 14 + kPicture + 14;
         const int text_width = LV_HOR_RES - text_left - 8;
         card_word_ = MakeText(cards_);
         SetWordFont(card_word_);
         lv_obj_set_width(card_word_, text_width);
         lv_label_set_long_mode(card_word_, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_align(card_word_, LV_ALIGN_TOP_LEFT, text_left, 22);
+        lv_obj_align(card_word_, LV_ALIGN_TOP_LEFT, text_left, tall ? 10 + size + 14 : 22);
 
         card_meaning_ = MakeText(cards_, "", kMutedText);
         lv_obj_set_width(card_meaning_, text_width);
         lv_label_set_long_mode(card_meaning_, LV_LABEL_LONG_MODE_WRAP);
         lv_obj_align_to(card_meaning_, card_word_, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 8);
+
+        if (tall) {
+            lv_obj_set_style_text_align(card_word_, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_set_style_text_align(card_meaning_, LV_TEXT_ALIGN_CENTER, 0);
+        }
 
         // Previous, talk, games, next.
         lv_obj_t* row = lv_obj_create(cards_);
@@ -569,15 +594,16 @@ private:
     void BuildQuiz() {
         quiz_ = MakePanel();
         quiz_picture_ = std::make_unique<WordPicture>(quiz_, topic_);
-        lv_obj_align(quiz_picture_->obj(), LV_ALIGN_TOP_LEFT, 12, 12);
+        PlaceQuestion(quiz_picture_->obj());
         quiz_meaning_ = MakeMeaning(quiz_, quiz_picture_->obj());
 
         // The answers stacked on the right: long words fit, and big targets.
-        const int left = 12 + kPicture + 16, w = LV_HOR_RES - left - 10, gap = 6;
-        const int h = (LV_VER_RES - kTopBar - 28) / Quiz::kChoices;
+        const int left = AnswersLeft(), top = AnswersTop();
+        const int w = LV_HOR_RES - left - 10, gap = 6;
+        const int h = (LV_VER_RES - kTopBar - 28 - top) / Quiz::kChoices;
         for (int i = 0; i < Quiz::kChoices; ++i) {
             choices_[i] = MakeButton(quiz_, w, h, kSurface, [this, i]() { QuizAnswer(i); });
-            lv_obj_set_pos(choices_[i], left, 6 + i * (h + gap));
+            lv_obj_set_pos(choices_[i], left, top + 6 + i * (h + gap));
             choice_labels_[i] = MakeText(choices_[i]);
             lv_obj_set_width(choice_labels_[i], w - 8);
             lv_obj_set_style_text_align(choice_labels_[i], LV_TEXT_ALIGN_CENTER, 0);
@@ -620,21 +646,22 @@ private:
     void BuildSpell() {
         spell_ = MakePanel();
         spell_picture_ = std::make_unique<WordPicture>(spell_, topic_);
-        lv_obj_align(spell_picture_->obj(), LV_ALIGN_TOP_LEFT, 12, 12);
+        PlaceQuestion(spell_picture_->obj());
         spell_meaning_ = MakeMeaning(spell_, spell_picture_->obj());
 
-        const int left = 12 + kPicture + 16, w = LV_HOR_RES - left - 10;
+        const int left = AnswersLeft(), top = AnswersTop();
+        const int w = LV_HOR_RES - left - 10;
         spell_word_ = MakeText(spell_);
         SetWordFont(spell_word_);
         lv_obj_set_width(spell_word_, w);
         lv_obj_set_style_text_align(spell_word_, LV_TEXT_ALIGN_CENTER, 0);
         lv_label_set_long_mode(spell_word_, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_set_pos(spell_word_, left, 22);
+        lv_obj_set_pos(spell_word_, left, top + 22);
 
         const int size = 56, gap = (w - english::Spelling::kChoices * size) / 2;
         for (int i = 0; i < english::Spelling::kChoices; ++i) {
             letters_[i] = MakeButton(spell_, size, 64, kSurface, [this, i]() { SpellAnswer(i); });
-            lv_obj_set_pos(letters_[i], left + i * (size + gap), 104);
+            lv_obj_set_pos(letters_[i], left + i * (size + gap), top + 104);
             letter_labels_[i] = MakeText(letters_[i]);
             SetWordFont(letter_labels_[i]);
             lv_obj_center(letter_labels_[i]);

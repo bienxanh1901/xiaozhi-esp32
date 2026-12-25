@@ -238,13 +238,39 @@ private:
 class LCDWikiES3C35P_Board : public LcdwikiAppBoard {
 private:
     TouchDriver touch_;
+    // Upright, as the panel is; else landscape. Chosen in Settings, saved in
+    // NVS "display", and used from the next start.
+    bool portrait_ = false;
 
     // The panel takes areas that start and end on a multiple of four pixels
-    // across, which is down the turned screen.
-    static void RoundArea(lv_event_t* e) {
+    // across, which is down the screen when it is turned.
+    static void RoundLandscapeArea(lv_event_t* e) {
         auto* area = static_cast<lv_area_t*>(lv_event_get_param(e));
         area->y1 = area->y1 & ~3;
         area->y2 = area->y2 | 3;
+    }
+    static void RoundPortraitArea(lv_event_t* e) {
+        auto* area = static_cast<lv_area_t*>(lv_event_get_param(e));
+        area->x1 = area->x1 & ~3;
+        area->x2 = area->x2 | 3;
+    }
+
+    void TouchToScreen(uint16_t raw_x, uint16_t raw_y, int& sx, int& sy) override {
+        if (portrait_) {
+            sx = raw_x;
+            sy = raw_y;
+        } else {
+            LcdwikiAppBoard::TouchToScreen(raw_x, raw_y, sx, sy);
+        }
+    }
+
+    void AddSettingsHooks(apps::SettingsHooks& hooks) override {
+        hooks.portrait = [this]() { return portrait_; };
+        hooks.set_portrait = [](bool portrait) {
+            Settings("display", true).SetInt("portrait", portrait ? 1 : 0);
+            // Every screen is built for its size: start again.
+            Application::GetInstance().Schedule([]() { Application::GetInstance().Reboot(); });
+        };
     }
 
     bool InitializeTouchPanel() override { return touch_.Init(codec_i2c_bus_); }
@@ -300,15 +326,21 @@ private:
         ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, DISPLAY_INVERT_COLOR));
         ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
 
+        portrait_ = Settings("display").GetInt("portrait", 0) != 0;
+        ESP_LOGI(TAG, "Screen: %s", portrait_ ? "portrait" : "landscape");
+        const int width = portrait_ ? DISPLAY_HEIGHT : DISPLAY_WIDTH;
+        const int height = portrait_ ? DISPLAY_WIDTH : DISPLAY_HEIGHT;
         // SpiLcdDisplay draws in strips of 20 lines.
-        panel = LandscapePanel::Create(panel, DISPLAY_WIDTH * 20);
+        if (!portrait_)
+            panel = LandscapePanel::Create(panel, DISPLAY_WIDTH * 20);
         panel_ = panel;
         display_ =
-            new EyeDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_OFFSET_X,
-                           DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+            new EyeDisplay(panel_io, panel, width, height, DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y,
+                           DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
         DisplayLockGuard lock(display_);
-        lv_display_add_event_cb(lv_display_get_default(), RoundArea, LV_EVENT_INVALIDATE_AREA,
-                                nullptr);
+        lv_display_add_event_cb(lv_display_get_default(),
+                                portrait_ ? RoundPortraitArea : RoundLandscapeArea,
+                                LV_EVENT_INVALIDATE_AREA, nullptr);
     }
 
     void InitializeTools() {

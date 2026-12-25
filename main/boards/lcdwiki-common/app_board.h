@@ -80,6 +80,17 @@ protected:
     virtual bool InitializeTouchPanel() = 0;
     // One finger in the panel's own coordinates. False when it cannot be read.
     virtual bool ReadTouchPanel(bool& touched, uint16_t& x, uint16_t& y) = 0;
+    // From the panel's own coordinates to the screen's, which may be turned.
+    virtual void TouchToScreen(uint16_t raw_x, uint16_t raw_y, int& sx, int& sy) {
+        sx = TOUCH_SWAP_XY ? raw_y : raw_x;
+        sy = TOUCH_SWAP_XY ? raw_x : raw_y;
+        if (TOUCH_MIRROR_X)
+            sx = DISPLAY_WIDTH - 1 - sx;
+        if (TOUCH_MIRROR_Y)
+            sy = DISPLAY_HEIGHT - 1 - sy;
+    }
+    // What only this board offers in the Settings app.
+    virtual void AddSettingsHooks(apps::SettingsHooks& hooks) {}
 
 private:
     // Only the pins of the RTC domain can wake the chip from a deep sleep.
@@ -427,16 +438,6 @@ private:
             launcher_->SetCharging(charging);
     }
 
-    // From the panel's own coordinates to the screen's, which may be turned.
-    static void TouchToScreen(uint16_t raw_x, uint16_t raw_y, int& sx, int& sy) {
-        sx = TOUCH_SWAP_XY ? raw_y : raw_x;
-        sy = TOUCH_SWAP_XY ? raw_x : raw_y;
-        if (TOUCH_MIRROR_X)
-            sx = DISPLAY_WIDTH - 1 - sx;
-        if (TOUCH_MIRROR_Y)
-            sy = DISPLAY_HEIGHT - 1 - sy;
-    }
-
     // An on-screen talk button over the eye face, on the top layer. It does
     // what BOOT does; its look follows the device state (see UpdateTalkButton).
     // Call with the display lock held.
@@ -540,7 +541,7 @@ private:
         }
         if (touched) {
             int sx, sy;
-            TouchToScreen(x, y, sx, sy);
+            self->TouchToScreen(x, y, sx, sy);
             data->point.x = sx;
             data->point.y = sy;
             data->state = LV_INDEV_STATE_PRESSED;
@@ -674,6 +675,7 @@ private:
                 static_cast<NightLightLed*>(GetLed())->SetNightLight(on, rgb);
             });
         };
+        AddSettingsHooks(hooks);
         launcher_->SetSettingsHooks(std::move(hooks));
         lv_obj_delete(boot_cover_);
         boot_cover_ = nullptr;

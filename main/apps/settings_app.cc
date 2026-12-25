@@ -134,6 +134,7 @@ SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
             hooks_.set_story_screen_off(lv_obj_has_state(story_switch_, LV_STATE_CHECKED));
     });
 
+    BuildTurnCard(list);
     BuildPlayCard(list);
 
     // Sleep now and WiFi setup. Sleep shows only while charging; hidden, it
@@ -170,6 +171,46 @@ SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
 
     BuildLock();
     UpdateVisibility();
+}
+
+void SettingsApp::BuildTurnCard(lv_obj_t* list) {
+    turn_card_ = MakeCard(list, "Hướng màn hình", 96);
+    lv_obj_t* row = lv_obj_create(turn_card_);
+    PlainBox(row);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_size(row, lv_pct(100), 44);
+    lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -8);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    for (int i = 0; i < 2; ++i) {
+        // Two taps, as for WiFi: it restarts.
+        turn_buttons_[i] = MakeTextButton(row, "", 136, 42, [this, i]() {
+            if (!hooks_.portrait || hooks_.portrait() == (i == 1)) {
+                turn_armed_ = false;
+                ShowTurn();
+            } else if (!turn_armed_) {
+                turn_armed_ = true;
+                lv_label_set_text(lv_obj_get_child(turn_buttons_[i], 0), "Chạm lần nữa");
+            } else {
+                turn_armed_ = false;
+                hooks_.set_portrait(i == 1);
+            }
+        });
+    }
+    ShowTurn();
+}
+
+void SettingsApp::ShowTurn() {
+    static const char* const kNames[] = {"Ngang", "Dọc"};
+    const int current = !hooks_.portrait ? -1 : hooks_.portrait() ? 1 : 0;
+    for (int i = 0; i < 2; ++i) {
+        lv_label_set_text(lv_obj_get_child(turn_buttons_[i], 0), kNames[i]);
+        if (i == current)
+            lv_obj_add_state(turn_buttons_[i], LV_STATE_CHECKED);
+        else
+            lv_obj_remove_state(turn_buttons_[i], LV_STATE_CHECKED);
+    }
 }
 
 void SettingsApp::BuildPlayCard(lv_obj_t* list) {
@@ -400,6 +441,7 @@ lv_obj_t* SettingsApp::MakeSlider(lv_obj_t* card, int min, int max,
 
 void SettingsApp::SetHooks(SettingsHooks hooks) {
     hooks_ = std::move(hooks);
+    ShowTurn();
     UpdateVisibility();
     Refresh();
 }
@@ -420,6 +462,7 @@ void SettingsApp::UpdateVisibility() {
     show(sleep_card_, hooks_.auto_sleep_minutes && hooks_.set_auto_sleep_minutes);
     show(deep_card_, hooks_.deep_sleep_minutes && hooks_.set_deep_sleep_minutes);
     show(story_card_, hooks_.story_screen_off && hooks_.set_story_screen_off);
+    show(turn_card_, hooks_.portrait && hooks_.set_portrait);
     show(sleep_now_button_, hooks_.sleep_now && charging_);
     show(wifi_button_, static_cast<bool>(hooks_.wifi_setup));
     show(actions_card_, (hooks_.sleep_now && charging_) || hooks_.wifi_setup);
@@ -510,6 +553,8 @@ void SettingsApp::OnHide() {
     wifi_armed_ = false;
     lv_label_set_text(wifi_label_, "Cài WiFi");
     lv_obj_remove_state(wifi_button_, LV_STATE_CHECKED);
+    turn_armed_ = false;
+    ShowTurn();
 }
 
 }  // namespace apps

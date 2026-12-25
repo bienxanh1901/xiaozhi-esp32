@@ -35,14 +35,16 @@
 #define DISPLAY_BACKLIGHT_PIN   GPIO_NUM_41
 #define DISPLAY_BACKLIGHT_OUTPUT_INVERT false
 
-// Landscape. The panel is portrait, 320x480; the board turns the picture.
+// Landscape. The panel is portrait, 320x480; the board turns the picture,
+// unless Settings chose portrait: then width and height change places.
 #define DISPLAY_WIDTH   480
 #define DISPLAY_HEIGHT  320
 #define DISPLAY_MIRROR_X        false
 #define DISPLAY_MIRROR_Y        false
 #define DISPLAY_SWAP_XY         false
 #define DISPLAY_RGB_ORDER       LCD_RGB_ELEMENT_ORDER_BGR
-#define DISPLAY_INVERT_COLOR    false
+// The panel shows true colors with its inversion on, as its init commands set it.
+#define DISPLAY_INVERT_COLOR    true
 
 #define DISPLAY_OFFSET_X        0
 #define DISPLAY_OFFSET_Y        0

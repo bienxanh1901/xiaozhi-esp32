@@ -26,6 +26,9 @@ struct SettingsHooks {
     // Whether the screen goes dark while a story plays.
     std::function<bool()> story_screen_off;
     std::function<void(bool)> set_story_screen_off;
+    // Whether the screen is upright. Changing it restarts the device.
+    std::function<bool()> portrait;
+    std::function<void(bool)> set_portrait;
     // Opens WiFi configuration (the device restarts into it).
     std::function<void()> wifi_setup;
 
@@ -39,9 +42,9 @@ struct SettingsHooks {
 /**
  * The Settings app: every setting in one place. The speaker volume and the
  * screen brightness (both saved), sleeping by itself after a while, the screen
- * during stories, the daily play time, sleep now, WiFi setup, and the battery
- * and firmware version. While the play time is limited, a sum for grown-ups
- * must be solved before the settings show. Everything runs in the LVGL context.
+ * during stories, which way up the screen is, the daily play time, sleep now, WiFi setup, and the
+ * battery and firmware version. While the play time is limited, a sum for grown-ups must be solved
+ * before the settings show. Everything runs in the LVGL context.
  */
 class SettingsApp {
 public:
@@ -80,6 +83,9 @@ private:
     lv_obj_t* deep_buttons_[kDeepChoices] = {};
     lv_obj_t* story_card_ = nullptr;
     lv_obj_t* story_switch_ = nullptr;
+    lv_obj_t* turn_card_ = nullptr;
+    lv_obj_t* turn_buttons_[2] = {};  // Landscape, portrait
+    bool turn_armed_ = false;         // Tapped once: the next tap turns the screen
     lv_obj_t* play_buttons_[PlayTime::kChoiceCount] = {};
     lv_obj_t* play_left_label_ = nullptr;
     lv_obj_t* play_extra_button_ = nullptr;
@@ -111,6 +117,8 @@ private:
     // A card with a row of buttons, one per number of minutes (0: "Tắt").
     lv_obj_t* MakeMinutesCard(lv_obj_t* list, const char* title, const int* minutes, int count,
                               lv_obj_t** buttons, std::function<void(int)> on_pick);
+    void BuildTurnCard(lv_obj_t* list);
+    void ShowTurn();
     void BuildPlayCard(lv_obj_t* list);
     void ShowPlayTime();
     void BuildLock();
