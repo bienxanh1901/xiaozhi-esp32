@@ -1046,7 +1046,8 @@ void EnglishApp::BuildMenu() {
 
     // A topic with pictures shows its first word's picture on the tile.
     covers_.assign(english::TopicCount(), lv_image_dsc_t{});
-    const int h = 70, gap = 8, top = 4, picture = 44;
+    const int h = 78, gap = 8, top = 4, picture = 48;
+    const int name_left = picture + 6;
     const int columns = std::max<int>(2, LV_HOR_RES / 156);
     const int w = (LV_HOR_RES - gap * (columns + 1)) / columns;
     for (int i = 0; i < english::TopicCount(); ++i) {
@@ -1067,16 +1068,17 @@ void EnglishApp::BuildMenu() {
             lv_obj_set_size(image, picture, picture);
             lv_image_set_inner_align(image, LV_IMAGE_ALIGN_STRETCH);
             lv_obj_remove_flag(image, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_align(image, LV_ALIGN_LEFT_MID, 2, 0);
+            lv_obj_align(image, LV_ALIGN_TOP_LEFT, 3, 6);
         } else {
-            lv_obj_align(MakeIconLabel(tile, topic.icon), LV_ALIGN_LEFT_MID, 6, 0);
+            lv_obj_align(MakeIconLabel(tile, topic.icon), LV_ALIGN_TOP_LEFT, 12, 15);
         }
-        // Long names wrap onto a second line.
+        // The name has the tile's height to itself: a long one takes three lines.
         lv_obj_t* name = MakeText(tile, topic.name);
         lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_set_width(name, w - 50);
-        lv_obj_align(name, LV_ALIGN_LEFT_MID, 48, -9);
-        // Its stars under the name, the missing ones a darker shade of the tile.
+        lv_obj_set_style_text_line_space(name, -4, 0);
+        lv_obj_set_width(name, w - name_left - 2);
+        lv_obj_align(name, LV_ALIGN_LEFT_MID, name_left, 0);
+        // Its stars under the picture, the missing ones a darker shade of the tile.
         Stars stars;
         const auto make_stars = [tile](lv_color_t color) {
             lv_obj_t* label = lv_label_create(tile);
@@ -1087,9 +1089,9 @@ void EnglishApp::BuildMenu() {
         };
         stars.earned = make_stars(lv_color_hex(kStarColor));
         stars.missing = make_stars(lv_color_darken(lv_color_hex(topic.color), LV_OPA_40));
-        lv_obj_align(stars.earned, LV_ALIGN_BOTTOM_LEFT, 48, -3);
+        lv_obj_align(stars.earned, LV_ALIGN_BOTTOM_LEFT, 3, -4);
         // Three 16 px glyphs in all, the missing ones ending the row.
-        lv_obj_align(stars.missing, LV_ALIGN_BOTTOM_LEFT, 48, -3);
+        lv_obj_align(stars.missing, LV_ALIGN_BOTTOM_LEFT, 3, -4);
         lv_obj_set_width(stars.missing, 16 * english::Progress::kMaxStars);
         lv_obj_set_style_text_align(stars.missing, LV_TEXT_ALIGN_RIGHT, 0);
         stars_.push_back(stars);
