@@ -28,7 +28,7 @@ struct Alarm {
     int MinutesUntil(const std::tm& now) const;
 };
 
-// "Reo sau 8 giờ 15 phút", "Reo sau 5 phút".
-std::string RingsIn(int minutes);
+// "Reo sau 8 giờ 15 phút", "Reo sau 5 phút"; "Rings in 8 h 15 min".
+std::string RingsIn(int minutes, bool english = false);
 
 }  // namespace apps

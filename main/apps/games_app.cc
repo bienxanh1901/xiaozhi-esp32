@@ -11,6 +11,7 @@
 #include "application.h"
 #include "assets/lang_config.h"
 #include "game_logic.h"
+#include "language.h"
 #include "material_symbols.h"
 #include "settings.h"
 #include "ui_helpers.h"
@@ -170,7 +171,7 @@ namespace {
 class TicTacToeView : public GameView {
 public:
     TicTacToeView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Tic-Tac-Toe", std::move(on_back)) {
+        : GameView(parent, Tr("Cờ ca rô", "Tic-Tac-Toe"), std::move(on_back)) {
         const int cell = 56, gap = 4, left = 12, top = kTopBar + 4;
         for (int i = 0; i < games::TicTacToe::kCells; ++i) {
             lv_obj_t* button = lv_button_create(root_);
@@ -225,7 +226,7 @@ private:
         // Take turns going first.
         if (round_++ % 2 == 0) {
             robot_turn_ = false;
-            lv_label_set_text(status_, "Your turn");
+            lv_label_set_text(status_, Tr("Lượt bạn", "Your turn"));
         } else {
             RobotMove();
         }
@@ -233,7 +234,7 @@ private:
 
     void ShowScore() {
         char text[32];
-        snprintf(text, sizeof(text), "You %d\nRobot %d", wins_, losses_);
+        snprintf(text, sizeof(text), Tr("Bạn %d\nRobot %d", "You %d\nRobot %d"), wins_, losses_);
         lv_label_set_text(score_, text);
     }
 
@@ -248,7 +249,7 @@ private:
         if (!game_.IsOver()) return false;
         const Mark winner = game_.Winner();
         if (winner == Mark::kEmpty) {
-            lv_label_set_text(status_, "Draw!");
+            lv_label_set_text(status_, Tr("Hoà!", "Draw!"));
             PlaySound(Lang::Sounds::OGG_POPUP);
         } else {
             for (int cell : game_.WinningLine()) {
@@ -256,7 +257,8 @@ private:
             }
             const bool won = winner == Mark::kPlayer;
             (won ? wins_ : losses_)++;
-            lv_label_set_text(status_, won ? "You win!" : "Robot wins");
+            lv_label_set_text(status_,
+                              won ? Tr("Bạn thắng!", "You win!") : Tr("Robot thắng", "Robot wins"));
             PlaySound(won ? Lang::Sounds::OGG_SUCCESS : Lang::Sounds::OGG_VIBRATION);
             ShowScore();
         }
@@ -271,12 +273,13 @@ private:
 
     void RobotMove() {
         robot_turn_ = true;
-        lv_label_set_text(status_, "Robot is thinking");
+        lv_label_set_text(status_, Tr("Robot đang nghĩ", "Robot is thinking"));
         After(500, [this]() {
             // Misses a block one time in four, so a young player can win.
             Place(game_.ChooseComputerMove(HardwareRandom, 25), Mark::kComputer);
             robot_turn_ = false;
-            if (!FinishIfOver()) lv_label_set_text(status_, "Your turn");
+            if (!FinishIfOver())
+                lv_label_set_text(status_, Tr("Lượt bạn", "Your turn"));
         });
     }
 };
@@ -285,7 +288,7 @@ private:
 class MemoryView : public GameView {
 public:
     MemoryView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Memory", std::move(on_back)) {
+        : GameView(parent, Tr("Lật hình", "Memory"), std::move(on_back)) {
         lv_obj_add_flag(root_, kStretched);
         const int w = 70, h = 56, gap = 4, left = (320 - (4 * w + 3 * gap)) / 2, top = kTopBar + 4;
         for (int i = 0; i < games::MemoryGame::kCards; ++i) {
@@ -354,7 +357,8 @@ private:
             });
         } else if (result == games::MemoryGame::Flip::kMatch) {
             if (game_.IsWon()) {
-                ShowBanner(won_, "You found them all!\nTap to play again");
+                ShowBanner(won_, Tr("Bạn đã tìm hết rồi!\nChạm để chơi lại",
+                                    "You found them all!\nTap to play again"));
                 PlaySound(Lang::Sounds::OGG_SUCCESS);
             } else {
                 PlaySound(Lang::Sounds::OGG_POPUP);
@@ -367,7 +371,7 @@ private:
 class SnakeView : public GameView {
 public:
     SnakeView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Snake", std::move(on_back)), game_(kCols, Rows()) {
+        : GameView(parent, Tr("Rắn săn mồi", "Snake"), std::move(on_back)), game_(kCols, Rows()) {
         best_ = Settings("games").GetInt("snake_best", 0);
 
         area_ = lv_obj_create(root_);
@@ -384,7 +388,9 @@ public:
         message_ = MakeTextLabel(area_);
         lv_obj_set_style_text_align(message_, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_center(message_);
-        lv_label_set_text(message_, "Tap above, below or beside\nthe snake to turn\n\nTap to start");
+        lv_label_set_text(message_,
+                          Tr("Chạm phía trên, dưới hoặc\nbên cạnh rắn để rẽ\n\nChạm để bắt đầu",
+                             "Tap above, below or beside\nthe snake to turn\n\nTap to start"));
         ShowScore();
     }
 
@@ -512,9 +518,12 @@ private:
             Settings("games", true).SetInt("snake_best", best_);
         }
         ShowScore();
-        char text[64];
-        snprintf(text, sizeof(text), "%s\nScore %d%s\n\nTap to play again",
-                 won ? "You filled the board!" : "Game over", score, record ? " - new best!" : "");
+        char text[128];
+        snprintf(text, sizeof(text),
+                 Tr("%s\nĐiểm %d%s\n\nChạm để chơi lại", "%s\nScore %d%s\n\nTap to play again"),
+                 won ? Tr("Bạn lấp đầy cả bàn rồi!", "You filled the board!")
+                     : Tr("Hết ván", "Game over"),
+                 score, record ? Tr(" - kỷ lục mới!", " - new best!") : "");
         lv_label_set_text(message_, text);
         lv_obj_remove_flag(message_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(message_);
@@ -529,7 +538,7 @@ private:
 class CopyView : public GameView {
 public:
     CopyView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Copy Me", std::move(on_back)) {
+        : GameView(parent, Tr("Làm theo", "Copy Me"), std::move(on_back)) {
         lv_obj_add_flag(root_, kStretched);
         best_ = Settings("games").GetInt("copy_best", 0);
         static constexpr const char* kIcons[games::CopyGame::kPads] = {
@@ -555,7 +564,8 @@ public:
         banner_ = MakeBanner([this]() {
             if (can_start_) Start();
         });
-        ShowBanner(banner_, "Watch the pads, then copy them\n\nTap to start");
+        ShowBanner(banner_, Tr("Nhìn các ô sáng rồi bấm theo\n\nChạm để bắt đầu",
+                               "Watch the pads, then copy them\n\nTap to start"));
         ShowScore();
     }
 
@@ -647,9 +657,12 @@ private:
             Settings("games", true).SetInt("copy_best", best_);
         }
         ShowScore();
-        char text[72];
-        snprintf(text, sizeof(text), "%s\nRounds %d%s\n\nTap to play again",
-                 won ? "You copied them all!" : "Oops!", score, record ? " - new best!" : "");
+        char text[128];
+        snprintf(text, sizeof(text),
+                 Tr("%s\nSố lượt %d%s\n\nChạm để chơi lại", "%s\nRounds %d%s\n\nTap to play again"),
+                 won ? Tr("Bạn làm theo được hết!", "You copied them all!")
+                     : Tr("Ôi, nhầm rồi!", "Oops!"),
+                 score, record ? Tr(" - kỷ lục mới!", " - new best!") : "");
         ShowBanner(banner_, text);
         PlaySound(won || record ? Lang::Sounds::OGG_SUCCESS : Lang::Sounds::OGG_VIBRATION);
         // The finger that was copying may still be tapping.
@@ -662,7 +675,7 @@ private:
 class BopView : public GameView {
 public:
     BopView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Bop!", std::move(on_back)) {
+        : GameView(parent, Tr("Đập robot", "Bop!"), std::move(on_back)) {
         lv_obj_add_flag(root_, kStretched);
         best_ = Settings("games").GetInt("bop_best", 0);
         const int w = 98, h = 56, gap = 4, left = 9, top = kTopBar + 6;
@@ -692,7 +705,8 @@ public:
         banner_ = MakeBanner([this]() {
             if (can_start_) Start();
         });
-        ShowBanner(banner_, "Tap the robots before they hide!\n\nTap to start");
+        ShowBanner(banner_, Tr("Bấm robot trước khi nó trốn!\n\nChạm để bắt đầu",
+                               "Tap the robots before they hide!\n\nTap to start"));
         ShowScore();
     }
 
@@ -764,9 +778,11 @@ private:
             Settings("games", true).SetInt("bop_best", best_);
         }
         ShowScore();
-        char text[72];
-        snprintf(text, sizeof(text), "Time's up!\nYou bopped %d%s\n\nTap to play again", score,
-                 record ? " - new best!" : "");
+        char text[128];
+        snprintf(text, sizeof(text),
+                 Tr("Hết giờ!\nBạn đập trúng %d%s\n\nChạm để chơi lại",
+                    "Time's up!\nYou bopped %d%s\n\nTap to play again"),
+                 score, record ? Tr(" - kỷ lục mới!", " - new best!") : "");
         ShowBanner(banner_, text);
         PlaySound(Lang::Sounds::OGG_SUCCESS);
         // The finger that was bopping is probably still tapping.
@@ -779,7 +795,7 @@ private:
 class SlideView : public GameView {
 public:
     SlideView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Slide Puzzle", std::move(on_back)) {
+        : GameView(parent, Tr("Xếp số", "Slide Puzzle"), std::move(on_back)) {
         lv_obj_add_flag(root_, kStretched);
         const int w = 98, h = 56, gap = 4, left = 9, top = kTopBar + 4;
         for (int i = 0; i < games::SlidePuzzle::kCells; ++i) {
@@ -828,8 +844,11 @@ private:
         if (!game_.Slide(cell)) return;
         ShowBoard();
         if (game_.IsSolved()) {
-            char text[56];
-            snprintf(text, sizeof(text), "Solved in %d moves!\nTap to play again", game_.Moves());
+            char text[128];
+            snprintf(
+                text, sizeof(text),
+                Tr("Xong sau %d bước!\nChạm để chơi lại", "Solved in %d moves!\nTap to play again"),
+                game_.Moves());
             ShowBanner(won_, text);
             PlaySound(Lang::Sounds::OGG_SUCCESS);
         }
@@ -840,7 +859,7 @@ private:
 class FourView : public GameView {
 public:
     FourView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Four in a Row", std::move(on_back)) {
+        : GameView(parent, Tr("Bốn liên tiếp", "Four in a Row"), std::move(on_back)) {
         const int top = kTopBar + 2;
         for (int col = 0; col < kCols; ++col) {
             // The whole column is the touch target: the discs are too small.
@@ -910,7 +929,7 @@ private:
         // Take turns going first.
         if (round_++ % 2 == 0) {
             robot_turn_ = false;
-            lv_label_set_text(status_, "Your turn");
+            lv_label_set_text(status_, Tr("Lượt bạn", "Your turn"));
         } else {
             RobotMove();
         }
@@ -918,7 +937,7 @@ private:
 
     void ShowScore() {
         char text[32];
-        snprintf(text, sizeof(text), "You %d\nRobot %d", wins_, losses_);
+        snprintf(text, sizeof(text), Tr("Bạn %d\nRobot %d", "You %d\nRobot %d"), wins_, losses_);
         lv_label_set_text(score_, text);
     }
 
@@ -934,7 +953,7 @@ private:
         if (!game_.IsOver()) return false;
         const Mark winner = game_.Winner();
         if (winner == Mark::kEmpty) {
-            lv_label_set_text(status_, "Draw!");
+            lv_label_set_text(status_, Tr("Hoà!", "Draw!"));
             PlaySound(Lang::Sounds::OGG_POPUP);
             return true;
         }
@@ -943,7 +962,8 @@ private:
         }
         const bool won = winner == Mark::kPlayer;
         (won ? wins_ : losses_)++;
-        lv_label_set_text(status_, won ? "You win!" : "Robot wins");
+        lv_label_set_text(status_,
+                          won ? Tr("Bạn thắng!", "You win!") : Tr("Robot thắng", "Robot wins"));
         PlaySound(won ? Lang::Sounds::OGG_SUCCESS : Lang::Sounds::OGG_VIBRATION);
         ShowScore();
         return true;
@@ -956,12 +976,13 @@ private:
 
     void RobotMove() {
         robot_turn_ = true;
-        lv_label_set_text(status_, "Robot is thinking");
+        lv_label_set_text(status_, Tr("Robot đang nghĩ", "Robot is thinking"));
         After(500, [this]() {
             // Misses a block one time in five, so a young player can win.
             Place(game_.ChooseComputerMove(HardwareRandom, 20), Mark::kComputer);
             robot_turn_ = false;
-            if (!FinishIfOver()) lv_label_set_text(status_, "Your turn");
+            if (!FinishIfOver())
+                lv_label_set_text(status_, Tr("Lượt bạn", "Your turn"));
         });
     }
 };
@@ -970,7 +991,7 @@ private:
 class SumsView : public GameView {
 public:
     SumsView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Quick Sums", std::move(on_back)) {
+        : GameView(parent, Tr("Tính nhanh", "Quick Sums"), std::move(on_back)) {
         lv_obj_add_flag(root_, kStretched);
         question_ = MakeTextLabel(root_);
         SetBigFont(question_);
@@ -1050,9 +1071,11 @@ private:
     }
 
     void Finish() {
-        char text[64];
-        snprintf(text, sizeof(text), "You got %d out of %d right!\n\nTap to play again", game_.Score(),
-                 games::SumsGame::kQuestions);
+        char text[128];
+        snprintf(text, sizeof(text),
+                 Tr("Bạn đúng %d trên %d câu!\n\nChạm để chơi lại",
+                    "You got %d out of %d right!\n\nTap to play again"),
+                 game_.Score(), games::SumsGame::kQuestions);
         ShowBanner(banner_, text);
         PlaySound(Lang::Sounds::OGG_SUCCESS);
     }
@@ -1062,7 +1085,7 @@ private:
 class CatchView : public GameView {
 public:
     CatchView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Catch Stars", std::move(on_back)) {
+        : GameView(parent, Tr("Hứng sao", "Catch Stars"), std::move(on_back)) {
         best_ = Settings("games").GetInt("catch_best", 0);
 
         area_ = lv_obj_create(root_);
@@ -1095,7 +1118,8 @@ public:
         });
         game_.Reset();
         ShowField();
-        ShowBanner(banner_, "Slide the basket to catch the stars.\nDodge the red marks!\n\nTap to start");
+        ShowBanner(banner_, Tr("Kéo giỏ để hứng sao.\nTránh các dấu đỏ!\n\nChạm để bắt đầu",
+                               "Slide to catch the stars.\nDodge the red marks!\n\nTap to start"));
         ShowScore();
     }
 
@@ -1196,9 +1220,11 @@ private:
             Settings("games", true).SetInt("catch_best", best_);
         }
         ShowScore();
-        char text[72];
-        snprintf(text, sizeof(text), "You caught %d stars%s\n\nTap to play again", score,
-                 record ? " - new best!" : "");
+        char text[128];
+        snprintf(text, sizeof(text),
+                 Tr("Bạn hứng được %d sao%s\n\nChạm để chơi lại",
+                    "You caught %d stars%s\n\nTap to play again"),
+                 score, record ? Tr(" - kỷ lục mới!", " - new best!") : "");
         ShowBanner(banner_, text);
         PlaySound(record ? Lang::Sounds::OGG_SUCCESS : Lang::Sounds::OGG_VIBRATION);
         // The finger on the basket is probably still down.
@@ -1211,7 +1237,7 @@ private:
 class HopView : public GameView {
 public:
     HopView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Robot Hop", std::move(on_back)) {
+        : GameView(parent, Tr("Robot nhảy", "Robot Hop"), std::move(on_back)) {
         best_ = Settings("games").GetInt("hop_best", 0);
 
         area_ = lv_obj_create(root_);
@@ -1248,7 +1274,8 @@ public:
             if (can_start_) Start();
         });
         ShowRobot();
-        ShowBanner(banner_, "Tap to jump over the blocks!\n\nTap to start");
+        ShowBanner(banner_, Tr("Chạm để nhảy qua các khối!\n\nChạm để bắt đầu",
+                               "Tap to jump over the blocks!\n\nTap to start"));
         ShowScore();
     }
 
@@ -1324,9 +1351,11 @@ private:
             Settings("games", true).SetInt("hop_best", best_);
         }
         ShowScore();
-        char text[72];
-        snprintf(text, sizeof(text), "Bump! You cleared %d%s\n\nTap to play again", score,
-                 record ? " - new best!" : "");
+        char text[128];
+        snprintf(text, sizeof(text),
+                 Tr("Va rồi! Bạn vượt qua %d%s\n\nChạm để chơi lại",
+                    "Bump! You cleared %d%s\n\nTap to play again"),
+                 score, record ? Tr(" - kỷ lục mới!", " - new best!") : "");
         ShowBanner(banner_, text);
         PlaySound(record ? Lang::Sounds::OGG_SUCCESS : Lang::Sounds::OGG_VIBRATION);
         // A late tap meant as a jump must not restart the game.
@@ -1339,7 +1368,7 @@ private:
 class OddOneView : public GameView {
 public:
     OddOneView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Odd One Out", std::move(on_back)) {
+        : GameView(parent, Tr("Ô khác màu", "Odd One Out"), std::move(on_back)) {
         lv_obj_add_flag(root_, kStretched);
         best_ = Settings("games").GetInt("odd_best", 0);
         const int w = 72, h = 56, gap = 4, left = 10, top = kTopBar + 4;
@@ -1405,9 +1434,11 @@ private:
         ShowScore();
         PlaySound(record ? Lang::Sounds::OGG_SUCCESS : Lang::Sounds::OGG_VIBRATION);
         After(1200, [this, score, record]() {
-            char text[72];
-            snprintf(text, sizeof(text), "You found %d%s\n\nTap to play again", score,
-                     record ? " - new best!" : "");
+            char text[128];
+            snprintf(
+                text, sizeof(text),
+                Tr("Bạn tìm được %d%s\n\nChạm để chơi lại", "You found %d%s\n\nTap to play again"),
+                score, record ? Tr(" - kỷ lục mới!", " - new best!") : "");
             ShowBanner(banner_, text);
         });
     }
@@ -1417,7 +1448,7 @@ private:
 class LightsView : public GameView {
 public:
     LightsView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Lights Out", std::move(on_back)) {
+        : GameView(parent, Tr("Tắt đèn", "Lights Out"), std::move(on_back)) {
         level_ = std::max<int>(Settings("games").GetInt("lights_level", 1), 1);
         const int cell = 32, gap = 3, left = 10, top = kTopBar + 6;
         for (int i = 0; i < Game::kCells; ++i) {
@@ -1470,8 +1501,10 @@ private:
             lv_obj_set_style_bg_color(cells_[i], lv_color_hex(game_.On(i) ? kOnColor : kCellColor),
                                       0);
         }
-        lv_label_set_text_fmt(status_, "Turn all the lights off.\n\nMoves: %d", game_.Moves());
-        lv_label_set_text_fmt(info_, "Level %d", game_.Level());
+        lv_label_set_text_fmt(
+            status_, Tr("Tắt hết các đèn.\n\nSố bước: %d", "Turn all the lights off.\n\nMoves: %d"),
+            game_.Moves());
+        lv_label_set_text_fmt(info_, Tr("Cấp %d", "Level %d"), game_.Level());
     }
 
     void OnCell(int cell) {
@@ -1485,9 +1518,11 @@ private:
         PlaySound(Lang::Sounds::OGG_SUCCESS);
         ++level_;
         Settings("games", true).SetInt("lights_level", level_);
-        char text[64];
-        snprintf(text, sizeof(text), "All off in %d moves!\n\nTap for level %d", game_.Moves(),
-                 level_);
+        char text[128];
+        snprintf(text, sizeof(text),
+                 Tr("Tắt hết sau %d bước!\n\nChạm để chơi cấp %d",
+                    "All off in %d moves!\n\nTap for level %d"),
+                 game_.Moves(), level_);
         ShowBanner(banner_, text);
     }
 };
@@ -1496,7 +1531,7 @@ private:
 class MergeView : public GameView {
 public:
     MergeView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Number Merge", std::move(on_back)) {
+        : GameView(parent, Tr("Ghép số", "Number Merge"), std::move(on_back)) {
         best_ = Settings("games").GetInt("merge_best", 0);
         const int cell = 40, gap = 4, left = 10, top = kTopBar + 6;
         const int size = Game::kSize * cell + (Game::kSize + 1) * gap;
@@ -1617,8 +1652,8 @@ private:
                 lv_label_set_text_fmt(numbers_[i], "%d", value);
             }
         }
-        lv_label_set_text_fmt(score_, "Score %d", game_.Score());
-        lv_label_set_text_fmt(info_, "Best %d", std::max(best_, game_.Score()));
+        lv_label_set_text_fmt(score_, Tr("Điểm %d", "Score %d"), game_.Score());
+        lv_label_set_text_fmt(info_, Tr("Cao nhất %d", "Best %d"), std::max(best_, game_.Score()));
     }
 
     void OnMove(Dir direction) {
@@ -1647,9 +1682,11 @@ private:
         }
         PlaySound(record ? Lang::Sounds::OGG_SUCCESS : Lang::Sounds::OGG_VIBRATION);
         After(1000, [this, score, record]() {
-            char text[80];
-            snprintf(text, sizeof(text), "No more moves.\nScore %d%s\n\nTap to play again", score,
-                     record ? " - new best!" : "");
+            char text[128];
+            snprintf(text, sizeof(text),
+                     Tr("Hết nước đi.\nĐiểm %d%s\n\nChạm để chơi lại",
+                        "No more moves.\nScore %d%s\n\nTap to play again"),
+                     score, record ? Tr(" - kỷ lục mới!", " - new best!") : "");
             ShowBanner(banner_, text);
         });
     }
@@ -1659,7 +1696,7 @@ private:
 class CountView : public GameView {
 public:
     CountView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "How Many?", std::move(on_back)) {
+        : GameView(parent, Tr("Đếm số", "How Many?"), std::move(on_back)) {
         lv_obj_add_flag(root_, kStretched);
         for (int i = 0; i < Game::kMaxCount; ++i) {
             pictures_[i] = MakeIconLabel(root_, "");
@@ -1748,8 +1785,10 @@ private:
             if (game_.Next(HardwareRandom)) {
                 ShowQuestion();
             } else {
-                char text[64];
-                snprintf(text, sizeof(text), "You got %d out of %d right!\n\nTap to play again",
+                char text[128];
+                snprintf(text, sizeof(text),
+                         Tr("Bạn đúng %d trên %d câu!\n\nChạm để chơi lại",
+                            "You got %d out of %d right!\n\nTap to play again"),
                          game_.Score(), Game::kQuestions);
                 ShowBanner(banner_, text);
                 PlaySound(Lang::Sounds::OGG_SUCCESS);
@@ -1762,7 +1801,7 @@ private:
 class BalloonView : public GameView {
 public:
     BalloonView(lv_obj_t* parent, std::function<void()> on_back)
-        : GameView(parent, "Balloon Pop", std::move(on_back)) {
+        : GameView(parent, Tr("Bóng bay", "Balloon Pop"), std::move(on_back)) {
         best_ = Settings("games").GetInt("balloon_best", 0);
 
         area_ = lv_obj_create(root_);
@@ -1808,7 +1847,8 @@ public:
         game_.Reset();
         ShowField();
         ShowScore();
-        ShowBanner(banner_, "Pop the balloons before\nthey float away!\n\nTap to start");
+        ShowBanner(banner_, Tr("Chọc bóng trước khi\nbóng bay mất!\n\nChạm để bắt đầu",
+                               "Pop the balloons before\nthey float away!\n\nTap to start"));
     }
 
     ~BalloonView() override {
@@ -1902,9 +1942,11 @@ private:
             Settings("games", true).SetInt("balloon_best", best_);
         }
         ShowScore();
-        char text[72];
-        snprintf(text, sizeof(text), "You popped %d balloons%s\n\nTap to play again", score,
-                 record ? " - new best!" : "");
+        char text[128];
+        snprintf(text, sizeof(text),
+                 Tr("Bạn chọc được %d quả bóng%s\n\nChạm để chơi lại",
+                    "You popped %d balloons%s\n\nTap to play again"),
+                 score, record ? Tr(" - kỷ lục mới!", " - new best!") : "");
         ShowBanner(banner_, text);
         PlaySound(record ? Lang::Sounds::OGG_SUCCESS : Lang::Sounds::OGG_VIBRATION);
         can_start_ = false;  // A tap meant for a balloon should not restart it
@@ -1928,7 +1970,8 @@ void GamesApp::BuildMenu() {
     lv_obj_set_style_bg_opa(menu_, LV_OPA_TRANSP, 0);
 
     lv_obj_t* bar = MakeTopBar(menu_, MATERIAL_SYMBOLS_HOME, [this]() { on_exit_(); });
-    lv_obj_align(MakeTextLabel(bar, "Games"), LV_ALIGN_LEFT_MID, kTopBarTitleLeft, 0);
+    lv_obj_align(MakeTextLabel(bar, Tr("Trò chơi", "Games")), LV_ALIGN_LEFT_MID, kTopBarTitleLeft,
+                 0);
 
     struct Entry {
         const char* icon;
@@ -1937,22 +1980,36 @@ void GamesApp::BuildMenu() {
         std::function<void()> open;
     };
     const Entry entries[] = {
-        {MATERIAL_SYMBOLS_STAR, "Tic-Tac-Toe", 0x1565C0, [this]() { Open<TicTacToeView>(); }},
-        {MATERIAL_SYMBOLS_FAVORITE, "Memory", 0xAD1457, [this]() { Open<MemoryView>(); }},
-        {MATERIAL_SYMBOLS_NAVIGATION, "Snake", 0x2E7D32, [this]() { Open<SnakeView>(); }},
-        {MATERIAL_SYMBOLS_REPEAT, "Copy Me", 0xEF6C00, [this]() { Open<CopyView>(); }},
-        {MATERIAL_SYMBOLS_ROBOT_2, "Bop the Bot", 0x00838F, [this]() { Open<BopView>(); }},
-        {MATERIAL_SYMBOLS_CALCULATE, "Slide Puzzle", 0x6A1B9A, [this]() { Open<SlideView>(); }},
-        {MATERIAL_SYMBOLS_KEYBOARD_DOUBLE_ARROW_DOWN, "Four in a Row", 0x283593,
-         [this]() { Open<FourView>(); }},
-        {MATERIAL_SYMBOLS_EDIT_SQUARE, "Quick Sums", 0xD84315, [this]() { Open<SumsView>(); }},
-        {MATERIAL_SYMBOLS_STAR, "Catch Stars", 0x558B2F, [this]() { Open<CatchView>(); }},
-        {MATERIAL_SYMBOLS_KEYBOARD_ARROW_UP, "Robot Hop", 0x0277BD, [this]() { Open<HopView>(); }},
-        {MATERIAL_SYMBOLS_SEARCH, "Odd One Out", 0x6D4C41, [this]() { Open<OddOneView>(); }},
-        {MATERIAL_SYMBOLS_BRIGHTNESS_6, "Lights Out", 0xF9A825, [this]() { Open<LightsView>(); }},
-        {MATERIAL_SYMBOLS_ARROW_FORWARD, "Number Merge", 0xC2185B, [this]() { Open<MergeView>(); }},
-        {MATERIAL_SYMBOLS_FAVORITE, "How Many?", 0x00897B, [this]() { Open<CountView>(); }},
-        {MATERIAL_SYMBOLS_ARROW_UPWARD, "Balloon Pop", 0x5E35B1, [this]() { Open<BalloonView>(); }},
+        {MATERIAL_SYMBOLS_STAR, Tr("Cờ ca rô", "Tic-Tac-Toe"), 0x1565C0,
+         [this]() { Open<TicTacToeView>(); }},
+        {MATERIAL_SYMBOLS_FAVORITE, Tr("Lật hình", "Memory"), 0xAD1457,
+         [this]() { Open<MemoryView>(); }},
+        {MATERIAL_SYMBOLS_NAVIGATION, Tr("Rắn săn mồi", "Snake"), 0x2E7D32,
+         [this]() { Open<SnakeView>(); }},
+        {MATERIAL_SYMBOLS_REPEAT, Tr("Làm theo", "Copy Me"), 0xEF6C00,
+         [this]() { Open<CopyView>(); }},
+        {MATERIAL_SYMBOLS_ROBOT_2, Tr("Đập robot", "Bop the Bot"), 0x00838F,
+         [this]() { Open<BopView>(); }},
+        {MATERIAL_SYMBOLS_CALCULATE, Tr("Xếp số", "Slide Puzzle"), 0x6A1B9A,
+         [this]() { Open<SlideView>(); }},
+        {MATERIAL_SYMBOLS_KEYBOARD_DOUBLE_ARROW_DOWN, Tr("Bốn liên tiếp", "Four in a Row"),
+         0x283593, [this]() { Open<FourView>(); }},
+        {MATERIAL_SYMBOLS_EDIT_SQUARE, Tr("Tính nhanh", "Quick Sums"), 0xD84315,
+         [this]() { Open<SumsView>(); }},
+        {MATERIAL_SYMBOLS_STAR, Tr("Hứng sao", "Catch Stars"), 0x558B2F,
+         [this]() { Open<CatchView>(); }},
+        {MATERIAL_SYMBOLS_KEYBOARD_ARROW_UP, Tr("Robot nhảy", "Robot Hop"), 0x0277BD,
+         [this]() { Open<HopView>(); }},
+        {MATERIAL_SYMBOLS_SEARCH, Tr("Ô khác màu", "Odd One Out"), 0x6D4C41,
+         [this]() { Open<OddOneView>(); }},
+        {MATERIAL_SYMBOLS_BRIGHTNESS_6, Tr("Tắt đèn", "Lights Out"), 0xF9A825,
+         [this]() { Open<LightsView>(); }},
+        {MATERIAL_SYMBOLS_ARROW_FORWARD, Tr("Ghép số", "Number Merge"), 0xC2185B,
+         [this]() { Open<MergeView>(); }},
+        {MATERIAL_SYMBOLS_FAVORITE, Tr("Đếm số", "How Many?"), 0x00897B,
+         [this]() { Open<CountView>(); }},
+        {MATERIAL_SYMBOLS_ARROW_UPWARD, Tr("Bóng bay", "Balloon Pop"), 0x5E35B1,
+         [this]() { Open<BalloonView>(); }},
     };
     // Two columns of tiles on a 320 pixel wide screen, more on a wider one, in a
     // list that scrolls under the top bar.

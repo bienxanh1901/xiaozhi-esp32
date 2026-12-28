@@ -19,6 +19,7 @@
 #include "assets.h"
 #include "assets/lang_config.h"
 #include "english_words.h"
+#include "language.h"
 #include "material_symbols.h"
 #include "settings.h"
 #include "ui_helpers.h"
@@ -238,6 +239,8 @@ lv_obj_t* MakeText(lv_obj_t* parent, const char* text = "", uint32_t color = 0xF
     return label;
 }
 
+const char* TopicName(const Topic& topic) { return Tr(topic.name, topic.english); }
+
 void SetWordFont(lv_obj_t* label) {
     if (const lv_font_t* font = WordFont()) lv_obj_set_style_text_font(label, font, 0);
 }
@@ -410,7 +413,7 @@ public:
 
         lv_obj_t* bar = MakeTopBar(root_, MATERIAL_SYMBOLS_ARROW_BACK, [this]() { Back(); });
         lv_obj_t* text = MakeTopBarText(bar);
-        title_ = MakeText(text, topic_.name);
+        title_ = MakeText(text, TopicName(topic_));
         info_ = MakeText(text);
 
         BuildCards();
@@ -573,14 +576,15 @@ private:
         lv_obj_set_flex_flow(games_, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(games_, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
-        AddGame(MATERIAL_SYMBOLS_HELP, "Đố vui: chọn từ", 0x6A1B9A, [this]() { StartQuiz(); });
+        AddGame(MATERIAL_SYMBOLS_HELP, Tr("Đố vui: chọn từ", "Quiz: pick the word"), 0x6A1B9A,
+                [this]() { StartQuiz(); });
         if (can_listen_) {
-            AddGame(MATERIAL_SYMBOLS_HEADPHONES, "Nghe và chọn hình", 0x00838F,
-                    [this]() { StartListen(); });
+            AddGame(MATERIAL_SYMBOLS_HEADPHONES, Tr("Nghe và chọn hình", "Listen and pick"),
+                    0x00838F, [this]() { StartListen(); });
         }
         if (can_spell_) {
-            AddGame(MATERIAL_SYMBOLS_EDIT_SQUARE, "Điền chữ còn thiếu", 0xEF6C00,
-                    [this]() { StartSpell(); });
+            AddGame(MATERIAL_SYMBOLS_EDIT_SQUARE, Tr("Điền chữ còn thiếu", "Missing letters"),
+                    0xEF6C00, [this]() { StartSpell(); });
         }
     }
 
@@ -753,11 +757,11 @@ private:
     }
 
     void ShowCards() {
-        Show(Mode::kCards, topic_.name);
+        Show(Mode::kCards, TopicName(topic_));
         ShowCard(card_);
     }
 
-    void ShowGames() { Show(Mode::kGames, "Trò chơi"); }
+    void ShowGames() { Show(Mode::kGames, Tr("Trò chơi", "Games")); }
 
     void ShowCard(int index) {
         card_ = (index + topic_.count) % topic_.count;
@@ -799,15 +803,17 @@ private:
         const int stars = english::Progress::StarsFor(score, questions);
         progress_.AddStars(topic_.name, stars);
         on_round_();
-        const char* praise = score == questions            ? "Xuất sắc!"
-                             : score * 10 >= questions * 7 ? "Giỏi lắm!"
-                                                           : "Cố lên nhé!";
+        const char* praise = score == questions            ? Tr("Xuất sắc!", "Excellent!")
+                             : score * 10 >= questions * 7 ? Tr("Giỏi lắm!", "Well done!")
+                                                           : Tr("Cố lên nhé!", "Keep trying!");
         const int days = progress_.Streak(Today());
         std::string row;
         if (days >= 2)
-            row = "\nHọc " + std::to_string(days) + " ngày liền!";
-        lv_label_set_text_fmt(result_, "%s %d/%d%s\nChạm để chơi lại", praise, score, questions,
-                              row.c_str());
+            row = std::string(Tr("\nHọc ", "\n")) + std::to_string(days) +
+                  Tr(" ngày liền!", " days in a row!");
+        lv_label_set_text_fmt(result_,
+                              Tr("%s %d/%d%s\nChạm để chơi lại", "%s %d/%d%s\nTap to play again"),
+                              praise, score, questions, row.c_str());
         lv_label_set_text(result_stars_, StarText(stars).c_str());
         lv_label_set_text(result_missing_, StarText(english::Progress::kMaxStars - stars).c_str());
         lv_obj_remove_flag(result_, LV_OBJ_FLAG_HIDDEN);
@@ -819,7 +825,7 @@ private:
     // Quiz
 
     void StartQuiz() {
-        Show(Mode::kQuiz, "Đố vui");
+        Show(Mode::kQuiz, Tr("Đố vui", "Quiz"));
         quiz_state_.Start(topic_.count, HardwareRandom, nullptr, HardWords());
         ShowQuestion();
     }
@@ -870,7 +876,7 @@ private:
     // Listening
 
     void StartListen() {
-        Show(Mode::kListen, "Nghe và chọn");
+        Show(Mode::kListen, Tr("Nghe và chọn", "Listen"));
         listen_state_.Start(topic_.count, HardwareRandom, look_groups_, HardWords());
         ShowListen();
     }
@@ -911,7 +917,7 @@ private:
     // Spelling
 
     void StartSpell() {
-        Show(Mode::kSpell, "Điền chữ");
+        Show(Mode::kSpell, Tr("Điền chữ", "Spelling"));
         spell_state_.Start(topic_.words, topic_.count, keep_first_, HardwareRandom, HardWords());
         ShowSpell();
     }
@@ -1008,7 +1014,7 @@ void EnglishApp::SaveProgress() {
 void EnglishApp::RefreshMenu() {
     const int days = progress_.Streak(Today());
     if (days > 0)
-        lv_label_set_text_fmt(streak_label_, "%d ngày", days);
+        lv_label_set_text_fmt(streak_label_, Tr("%d ngày", "%d days"), days);
     else
         lv_label_set_text(streak_label_, "");
     for (int i = 0; i < english::TopicCount(); ++i) {
@@ -1029,7 +1035,7 @@ void EnglishApp::BuildMenu() {
 
     lv_obj_t* bar = MakeTopBar(menu_, MATERIAL_SYMBOLS_HOME, [this]() { on_exit_(); });
     lv_obj_t* text = MakeTopBarText(bar);
-    MakeText(text, "English");
+    MakeText(text, Tr("Tiếng Anh", "English"));
     // Days in a row with a finished round.
     streak_label_ = MakeText(text, "", kStarColor);
 
@@ -1073,7 +1079,7 @@ void EnglishApp::BuildMenu() {
             lv_obj_align(MakeIconLabel(tile, topic.icon), LV_ALIGN_TOP_LEFT, 12, 15);
         }
         // The name has the tile's height to itself: a long one takes three lines.
-        lv_obj_t* name = MakeText(tile, topic.name);
+        lv_obj_t* name = MakeText(tile, TopicName(topic));
         lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_WRAP);
         lv_obj_set_style_text_line_space(name, -4, 0);
         lv_obj_set_width(name, w - name_left - 2);

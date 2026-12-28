@@ -39,14 +39,15 @@ int Alarm::MinutesUntil(const std::tm& now) const {
     return -1;  // Not reached: some day of any week rings
 }
 
-std::string RingsIn(int minutes) {
+std::string RingsIn(int minutes, bool english) {
     char text[48];
     if (minutes < 60)
-        snprintf(text, sizeof(text), "Reo sau %d phút", minutes);
+        snprintf(text, sizeof(text), english ? "Rings in %d min" : "Reo sau %d phút", minutes);
     else if (minutes % 60 == 0)
-        snprintf(text, sizeof(text), "Reo sau %d giờ", minutes / 60);
+        snprintf(text, sizeof(text), english ? "Rings in %d h" : "Reo sau %d giờ", minutes / 60);
     else
-        snprintf(text, sizeof(text), "Reo sau %d giờ %d phút", minutes / 60, minutes % 60);
+        snprintf(text, sizeof(text), english ? "Rings in %d h %d min" : "Reo sau %d giờ %d phút",
+                 minutes / 60, minutes % 60);
     return text;
 }
 

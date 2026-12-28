@@ -20,6 +20,7 @@
 #include "english_app.h"
 #include "english_progress.h"
 #include "games_app.h"
+#include "language.h"
 #include "material_symbols.h"
 #include "music/local_player.h"
 #include "piano_app.h"
@@ -229,15 +230,16 @@ void Launcher::BuildHomeScreen() {
     };
     const Tile tiles[] = {
         {MATERIAL_SYMBOLS_MIC, "Chatbot", kChatColor, App::kChat},
-        {MATERIAL_SYMBOLS_MUSIC_NOTE, "Music", kMusicColor, App::kMusic},
-        {MATERIAL_SYMBOLS_HEADPHONES, "Stories", kStoriesColor, App::kStories},
-        {MATERIAL_SYMBOLS_SPORTS_ESPORTS, "Games", kGamesColor, App::kGames},
-        {MATERIAL_SYMBOLS_LANGUAGE, "English", kEnglishColor, App::kEnglish},
-        {MATERIAL_SYMBOLS_CALCULATE, "Calculator", kCalculatorColor, App::kCalculator},
-        {MATERIAL_SYMBOLS_SCHEDULE, "Clock", kClockColor, App::kClock},
-        {MATERIAL_SYMBOLS_EDIT_SQUARE, "Draw", kDrawColor, App::kDraw},
+        {MATERIAL_SYMBOLS_MUSIC_NOTE, Tr("Âm nhạc", "Music"), kMusicColor, App::kMusic},
+        {MATERIAL_SYMBOLS_HEADPHONES, Tr("Truyện", "Stories"), kStoriesColor, App::kStories},
+        {MATERIAL_SYMBOLS_SPORTS_ESPORTS, Tr("Trò chơi", "Games"), kGamesColor, App::kGames},
+        {MATERIAL_SYMBOLS_LANGUAGE, Tr("Tiếng Anh", "English"), kEnglishColor, App::kEnglish},
+        {MATERIAL_SYMBOLS_CALCULATE, Tr("Máy tính", "Calculator"), kCalculatorColor,
+         App::kCalculator},
+        {MATERIAL_SYMBOLS_SCHEDULE, Tr("Đồng hồ", "Clock"), kClockColor, App::kClock},
+        {MATERIAL_SYMBOLS_EDIT_SQUARE, Tr("Vẽ", "Draw"), kDrawColor, App::kDraw},
         {MATERIAL_SYMBOLS_MUSIC_NOTE, "Piano", kPianoColor, App::kPiano},
-        {MATERIAL_SYMBOLS_SETTINGS, "Settings", kSettingsColor, App::kSettings},
+        {MATERIAL_SYMBOLS_SETTINGS, Tr("Cài đặt", "Settings"), kSettingsColor, App::kSettings},
     };
     // Three large tiles a row under the battery status; the screen scrolls
     // up and down for the rows below.
@@ -270,11 +272,17 @@ void Launcher::BuildHomeScreen() {
         ShowLarger(icon, 170, home_images_[2 * i], -tile_h / 6);
 
         lv_obj_t* name = lv_label_create(tile);
-        // The theme font is too wide for "Calculator" in a tile.
-        lv_obj_set_style_text_font(name, &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(name, lv_color_white(), 0);
         lv_label_set_text(name, tiles[i].name);
-        ShowLarger(name, 120, home_images_[2 * i + 1], tile_h / 4 + 6);
+        if (InEnglish()) {
+            // The theme font is too wide for "Calculator" in a tile.
+            lv_obj_set_style_text_font(name, &lv_font_montserrat_14, 0);
+            ShowLarger(name, 120, home_images_[2 * i + 1], tile_h / 4 + 6);
+        } else {
+            // Only the theme font has the Vietnamese letters, once the assets load.
+            lv_obj_set_style_text_letter_space(name, -1, 0);  // "Tiếng Anh" just fits
+            lv_obj_align(name, LV_ALIGN_CENTER, 0, tile_h / 4 + 6);
+        }
 
         const App app = tiles[i].app;
         BindClick(tile, [this, app]() { Show(app); });
@@ -312,7 +320,7 @@ void Launcher::BuildMusicScreen() {
     title_label_ = lv_label_create(bar);
     lv_obj_set_width(title_label_, width - kTopBarTitleLeft - kRightReserve - 56);
     lv_label_set_long_mode(title_label_, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
-    lv_label_set_text(title_label_, "Music");
+    lv_label_set_text(title_label_, Tr("Âm nhạc", "Music"));
     lv_obj_align(title_label_, LV_ALIGN_LEFT_MID, kTopBarTitleLeft, 0);
 
     volume_label_ = lv_label_create(bar);
@@ -532,7 +540,8 @@ void Launcher::BuildPlayNotices() {
     lv_obj_set_style_text_align(text, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_width(text, 240);
     lv_label_set_long_mode(text, LV_LABEL_LONG_MODE_WRAP);
-    lv_label_set_text(text, "Hết giờ chơi hôm nay rồi!\nMai chơi tiếp nhé.");
+    lv_label_set_text(text, Tr("Hết giờ chơi hôm nay rồi!\nMai chơi tiếp nhé.",
+                               "No more play time today!\nCome back tomorrow."));
     lv_obj_align(text, LV_ALIGN_BOTTOM_MID, 0, -14);
     BindClick(time_up_panel_, [this]() { ShowTimeUp(false); });
     lv_obj_add_flag(time_up_panel_, LV_OBJ_FLAG_HIDDEN);
@@ -544,7 +553,7 @@ void Launcher::BuildPlayNotices() {
     lv_obj_set_style_radius(play_note_, 12, 0);
     lv_obj_set_style_pad_hor(play_note_, 16, 0);
     lv_obj_set_style_pad_ver(play_note_, 8, 0);
-    lv_label_set_text(play_note_, "Còn 1 phút chơi nữa thôi!");
+    lv_label_set_text(play_note_, Tr("Còn 1 phút chơi nữa thôi!", "1 minute of play left!"));
     lv_obj_align(play_note_, LV_ALIGN_BOTTOM_MID, 0, -10);
     lv_obj_add_flag(play_note_, LV_OBJ_FLAG_HIDDEN);
 }
@@ -630,7 +639,7 @@ lv_obj_t* Launcher::AddMusicRow(const std::string& text, std::function<void()> o
 
 std::string Launcher::FolderName(const std::string& folder) const {
     if (folder == music_dir_)
-        return "SD card";
+        return Tr("Thẻ SD", "SD card");
     if (folder.compare(0, music_dir_.size() + 1, music_dir_ + "/") == 0) {
         return folder.substr(music_dir_.size() + 1);
     }
@@ -656,8 +665,9 @@ void Launcher::ShowFolders() {
     if (folders_.empty()) {
         lv_label_set_text(empty_label_,
                           music_dir_.empty()
-                              ? "No SD card"
-                              : "No music on the SD card\n(MP3, M4A, AAC, FLAC, WAV)");
+                              ? Tr("Không có thẻ SD", "No SD card")
+                              : Tr("Thẻ SD không có nhạc\n(MP3, M4A, AAC, FLAC, WAV)",
+                                   "No music on the SD card\n(MP3, M4A, AAC, FLAC, WAV)"));
         lv_obj_remove_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
@@ -686,7 +696,7 @@ void Launcher::OpenFolder(const std::string& folder) {
     }
     lv_obj_scroll_to_y(track_list_, 0, LV_ANIM_OFF);
     if (count == 0) {
-        lv_label_set_text(empty_label_, "No music in this folder");
+        lv_label_set_text(empty_label_, Tr("Thư mục này không có nhạc", "No music in this folder"));
         lv_obj_remove_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(empty_label_, LV_OBJ_FLAG_HIDDEN);
@@ -740,7 +750,7 @@ void Launcher::RefreshPlayer() {
     }
     const bool active = current >= 0 && state != LocalMusicPlayer::State::kStopped;
     std::string title = active             ? player_->TrackName(current)
-                        : showing_folders_ ? std::string("Music")
+                        : showing_folders_ ? std::string(Tr("Âm nhạc", "Music"))
                                            : FolderName(open_folder_);
     lv_label_set_text(title_label_, title.c_str());
 

@@ -130,6 +130,16 @@ choice
         bool "Serbian"
 endchoice
 
+config SWITCH_TO_ENGLISH
+    bool "Let the device switch to English"
+    depends on !LANGUAGE_EN_US
+    default y if BOARD_TYPE_LCDWIKI_ES3C28P || BOARD_TYPE_LCDWIKI_ES3C35P
+    default n
+    help
+        Builds the English texts and voice prompts in beside those of the
+        default language. The board chooses with Lang::UseEnglish() as it
+        starts. Takes about 100 KB of flash.
+
 choice BOARD_TYPE
     prompt "Target Board"
     default BOARD_TYPE_BREAD_COMPACT_ESP32 if IDF_TARGET_ESP32

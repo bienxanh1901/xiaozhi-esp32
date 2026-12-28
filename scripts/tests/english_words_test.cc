@@ -28,7 +28,7 @@ static void TestTopics() {
     std::map<std::string, std::string> clips;  // Clip name -> the text it speaks
     for (int t = 0; t < TopicCount(); ++t) {
         const Topic& topic = GetTopic(t);
-        CHECK(topic.name != nullptr && topic.icon != nullptr);
+        CHECK(topic.name != nullptr && topic.english != nullptr && topic.icon != nullptr);
         CHECK(topic.count >= Quiz::kChoices && topic.count <= Quiz::kMaxWords);
         std::set<std::string> english, vietnamese;
         for (int w = 0; w < topic.count; ++w) {

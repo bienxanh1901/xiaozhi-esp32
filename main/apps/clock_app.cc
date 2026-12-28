@@ -11,6 +11,7 @@
 #include "application.h"
 #include "assets/lang_config.h"
 #include "board.h"
+#include "language.h"
 #include "material_symbols.h"
 #include "settings.h"
 #include "ui_helpers.h"
@@ -41,7 +42,11 @@ constexpr uint32_t kOnColor = 0x2E7D32;
 // The night light: what the screen shows, the board dims it.
 constexpr uint32_t kNightRgb[] = {0xFF8C1A, 0xFF4F9A, 0x3D7BFF, 0x2ECC71};
 constexpr int kNightMinutes[] = {30, 60, 0};  // 0: all night
-constexpr const char* kNightLengthNames[] = {"30 ph", "1 giờ", "Cả đêm"};
+const char* NightLengthName(int i) {
+    return i == 0   ? Tr("30 ph", "30 min")
+           : i == 1 ? Tr("1 giờ", "1 hour")
+                    : Tr("Cả đêm", "All night");
+}
 
 int64_t NowMs() { return esp_timer_get_time() / 1000; }
 
@@ -182,7 +187,7 @@ void ClockApp::BuildTimerPage(lv_obj_t* page) {
     const int preset_w = (width - 2 * margin - 3 * gap) / 4;
     for (int i = 0; i < 4; ++i) {
         char text[16];
-        snprintf(text, sizeof(text), "%d phút", kPresetMinutes[i]);
+        snprintf(text, sizeof(text), Tr("%d phút", "%d min"), kPresetMinutes[i]);
         presets_[i] =
             MakeTextButton(page, text, preset_w, preset_h, [this, i]() { SelectPreset(i); });
         lv_obj_set_pos(presets_[i], margin + i * (preset_w + gap), preset_y);
@@ -232,13 +237,13 @@ void ClockApp::BuildAlarmPage(lv_obj_t* page) {
     CenterPivot(alarm_time_label_);
     lv_obj_align(alarm_time_label_, LV_ALIGN_TOP_MID, 0, 36);
 
-    every_day_button_ = MakeTextButton(page, "Mọi ngày", 100, 40, [this]() {
+    every_day_button_ = MakeTextButton(page, Tr("Mọi ngày", "Every day"), 100, 40, [this]() {
         alarm_.weekdays_only = false;
         SaveAlarm();
         ShowAlarm();
     });
     lv_obj_set_pos(every_day_button_, 8, 110);
-    weekdays_button_ = MakeTextButton(page, "Thứ 2-6", 100, 40, [this]() {
+    weekdays_button_ = MakeTextButton(page, Tr("Thứ 2-6", "Mon-Fri"), 100, 40, [this]() {
         alarm_.weekdays_only = true;
         SaveAlarm();
         ShowAlarm();
@@ -277,7 +282,7 @@ void ClockApp::BuildNightPage(lv_obj_t* page) {
     BindClick(night_button_, [this]() { SetNightLight(!night_on_); });
 
     lv_obj_t* title = MakeMutedLabel(page);
-    lv_label_set_text(title, "Màu đèn");
+    lv_label_set_text(title, Tr("Màu đèn", "Light color"));
     lv_obj_set_pos(title, 146, 10);
     for (int i = 0; i < kNightColors; ++i) {
         lv_obj_t* dot = lv_button_create(page);
@@ -301,7 +306,7 @@ void ClockApp::BuildNightPage(lv_obj_t* page) {
     }
 
     for (int i = 0; i < kNightLengths; ++i) {
-        length_buttons_[i] = MakeTextButton(page, kNightLengthNames[i], 96, 40, [this, i]() {
+        length_buttons_[i] = MakeTextButton(page, NightLengthName(i), 96, 40, [this, i]() {
             night_length_ = i;
             SaveAlarm();
             if (night_on_)
@@ -397,13 +402,13 @@ void ClockApp::ShowAlarm() {
     localtime_r(&seconds, &local);
     std::string status;
     if (!alarm_.on)
-        status = "Báo thức đang tắt";
+        status = Tr("Báo thức đang tắt", "The alarm is off");
     else if (!ClockIsSet(local))
-        status = "Chưa có giờ (cần WiFi)";
+        status = Tr("Chưa có giờ (cần WiFi)", "No time yet (needs WiFi)");
     else if (snooze_until_ms_ != 0)
-        status = "Sẽ báo lại sau ít phút";
+        status = Tr("Sẽ báo lại sau ít phút", "Rings again in a few minutes");
     else
-        status = RingsIn(alarm_.MinutesUntil(local));
+        status = RingsIn(alarm_.MinutesUntil(local), InEnglish());
     SetText(alarm_status_label_, status);
 }
 
@@ -429,10 +434,11 @@ void ClockApp::BuildRingPanel() {
     CenterPivot(ring_time_label_);
     lv_obj_align(ring_time_label_, LV_ALIGN_TOP_MID, 0, 104);
 
-    lv_obj_t* snooze =
-        MakeTextButton(ring_panel_, "Báo lại 5 phút", 168, 56, [this]() { StopRinging(true); });
+    lv_obj_t* snooze = MakeTextButton(ring_panel_, Tr("Báo lại 5 phút", "Snooze 5 min"), 168, 56,
+                                      [this]() { StopRinging(true); });
     lv_obj_align(snooze, LV_ALIGN_BOTTOM_LEFT, 10, -10);
-    lv_obj_t* stop = MakeTextButton(ring_panel_, "Tắt", 120, 56, [this]() { StopRinging(false); });
+    lv_obj_t* stop =
+        MakeTextButton(ring_panel_, Tr("Tắt", "Stop"), 120, 56, [this]() { StopRinging(false); });
     lv_obj_set_style_bg_color(stop, lv_color_hex(kOnColor), 0);
     lv_obj_align(stop, LV_ALIGN_BOTTOM_RIGHT, -10, -10);
 }
@@ -511,7 +517,7 @@ void ClockApp::SetNightLight(bool on) {
 void ClockApp::ShowNightLight() {
     lv_obj_set_style_bg_color(night_button_,
                               lv_color_hex(night_on_ ? kNightRgb[night_color_] : kSurface), 0);
-    SetText(night_label_, night_on_ ? "Đang bật" : "Bật đèn");
+    SetText(night_label_, night_on_ ? Tr("Đang bật", "On") : Tr("Bật đèn", "Turn on"));
     for (int i = 0; i < kNightColors; ++i)
         SetChecked(color_buttons_[i], i == night_color_);
     for (int i = 0; i < kNightLengths; ++i)
@@ -519,15 +525,16 @@ void ClockApp::ShowNightLight() {
 
     std::string status;
     if (!night_on_) {
-        status = "Đèn đang tắt";
+        status = Tr("Đèn đang tắt", "The light is off");
     } else if (night_off_ms_ != 0) {
         const int64_t left = night_off_ms_ - NowMs();
         char text[40];
-        snprintf(text, sizeof(text), "Tắt sau %d phút",
+        snprintf(text, sizeof(text), Tr("Tắt sau %d phút", "Off in %d min"),
                  static_cast<int>((left > 0 ? left : 0) / 60000 + 1));
         status = text;
     } else {
-        status = alarm_.on ? "Sáng đến khi báo thức reo" : "Sáng đến khi tắt";
+        status = alarm_.on ? Tr("Sáng đến khi báo thức reo", "On until the alarm rings")
+                           : Tr("Sáng đến khi tắt", "On until turned off");
     }
     SetText(night_status_label_, status);
 }
@@ -579,10 +586,10 @@ void ClockApp::Tick() {
         char text[8];
         snprintf(text, sizeof(text), "%02d:%02d", local.tm_hour, local.tm_min);
         SetText(time_label_, text);
-        SetText(date_label_, VietnameseDate(local));
+        SetText(date_label_, InEnglish() ? EnglishDate(local) : VietnameseDate(local));
     } else {
         SetText(time_label_, "--:--");
-        SetText(date_label_, "Chưa có giờ (cần WiFi)");
+        SetText(date_label_, Tr("Chưa có giờ (cần WiFi)", "No time yet (needs WiFi)"));
     }
     TickTimer(now);
 }

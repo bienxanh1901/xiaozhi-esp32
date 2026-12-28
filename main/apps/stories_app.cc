@@ -10,6 +10,7 @@
 
 #include "application.h"
 #include "board.h"
+#include "language.h"
 #include "material_symbols.h"
 #include "music/music_library.h"
 #include "settings.h"
@@ -103,7 +104,8 @@ StoriesApp::StoriesApp(std::function<void()> on_exit) : on_exit_(std::move(on_ex
     empty_label_ = lv_label_create(screen_);
     lv_obj_set_style_text_align(empty_label_, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(empty_label_,
-                      "Chưa có truyện yêu thích.\nMở một truyện rồi\nchạm vào trái tim.");
+                      Tr("Chưa có truyện yêu thích.\nMở một truyện rồi\nchạm vào trái tim.",
+                         "No favorite stories yet.\nOpen a story and\ntap the heart."));
     lv_obj_align(empty_label_, LV_ALIGN_CENTER, 0, kTopBar / 2);
 
     BuildPlayerPage();
@@ -121,7 +123,7 @@ void StoriesApp::BuildShelvesPage() {
 
     const int inner = LV_HOR_RES - 2 * 8;
     const int wide = (inner - 8) / 2, narrow = (inner - 4 * 8) / 5;
-    AddShelfTile(MATERIAL_SYMBOLS_FAVORITE, "Yêu thích", 0xC2185B, wide, 52,
+    AddShelfTile(MATERIAL_SYMBOLS_FAVORITE, Tr("Yêu thích", "Favorites"), 0xC2185B, wide, 52,
                  [this]() { OpenFavorites(); });
     int letters = 0;
     for (size_t i = 0; i < shelves_.size(); ++i) {
@@ -133,15 +135,15 @@ void StoriesApp::BuildShelvesPage() {
         };
         switch (shelf.kind) {
             case Kind::kFamous:
-                name = "Nổi tiếng";
+                name = Tr("Nổi tiếng", "Famous");
                 AddShelfTile(MATERIAL_SYMBOLS_STAR, name, 0xEF6C00, wide, 52, open(name));
                 break;
             case Kind::kLegends:
-                name = "Sự tích";
+                name = Tr("Sự tích", "Legends");
                 AddShelfTile(MATERIAL_SYMBOLS_EXPLORE, name, 0x2E7D32, wide, 52, open(name));
                 break;
             case Kind::kEnglish:
-                name = "Tiếng Anh";
+                name = Tr("Tiếng Anh", "English");
                 AddShelfTile(MATERIAL_SYMBOLS_LANGUAGE, name, 0x1565C0, wide, 52, open(name));
                 break;
             case Kind::kFavorites:
@@ -149,7 +151,7 @@ void StoriesApp::BuildShelvesPage() {
             case Kind::kLetter:
                 name = std::string(1, shelf.letter);
                 AddShelfTile(nullptr, name, kLetterColors[letters++ % std::size(kLetterColors)],
-                             narrow, 48, open("Truyện " + name));
+                             narrow, 48, open(Tr("Truyện ", "Stories ") + name));
                 break;
         }
     }
@@ -301,7 +303,7 @@ void StoriesApp::OpenFavorites() {
         if (favorites_.Contains(StoryHash(i)))
             list.push_back(i);
     }
-    OpenShelf("Yêu thích", std::move(list), true);
+    OpenShelf(Tr("Yêu thích", "Favorites"), std::move(list), true);
 }
 
 void StoriesApp::FillList() {
@@ -408,25 +410,26 @@ std::string StoriesApp::StatusText(int64_t now_ms) const {
     using Phase = stories::Teller::Phase;
     using Error = stories::Teller::Error;
     if (now_ms < volume_until_ms_) {
-        return "Âm lượng " + std::to_string(Board::GetInstance().GetAudioCodec()->output_volume()) +
-               "%";
+        return Tr("Âm lượng ", "Volume ") +
+               std::to_string(Board::GetInstance().GetAudioCodec()->output_volume()) + "%";
     }
     switch (teller_.phase()) {
         case Phase::kWaiting:
-            return Application::GetInstance().IsNetworkReady() ? "Đang mở truyện..."
-                                                               : "Đang kết nối WiFi...";
+            return Application::GetInstance().IsNetworkReady()
+                       ? Tr("Đang mở truyện...", "Opening the story...")
+                       : Tr("Đang kết nối WiFi...", "Connecting to WiFi...");
         case Phase::kOpening:
-            return "Đang mở truyện...";
+            return Tr("Đang mở truyện...", "Opening the story...");
         case Phase::kPlaying:
-            return "Đang kể";
+            return Tr("Đang kể", "Playing");
         case Phase::kIdle:
             break;
     }
     if (teller_.error() == Error::kNoNetwork)
-        return "Chưa kết nối được WiFi";
+        return Tr("Chưa kết nối được WiFi", "No WiFi connection");
     if (teller_.error() == Error::kFailed)
-        return "Không mở được truyện này";
-    return "Đã dừng";
+        return Tr("Không mở được truyện này", "This story does not open");
+    return Tr("Đã dừng", "Stopped");
 }
 
 void StoriesApp::Refresh() {
@@ -438,7 +441,7 @@ void StoriesApp::Refresh() {
     if (page_ != Page::kPlayer && active)
         title = story::At(current).title;
     else if (page_ == Page::kShelves)
-        title = "Kể chuyện";
+        title = Tr("Kể chuyện", "Stories");
     else
         title = open_name_;
     SetText(title_label_, shown_title_, title);
@@ -481,12 +484,13 @@ void StoriesApp::Refresh() {
     char timer[48];
     const int64_t remaining = teller_.RemainingMs(now_ms);
     if (teller_.minutes() == 0)
-        snprintf(timer, sizeof(timer), "Kể một truyện");
+        snprintf(timer, sizeof(timer), Tr("Kể một truyện", "One story"));
     else if (remaining > 0)
-        snprintf(timer, sizeof(timer), "Tắt sau %d phút",
+        snprintf(timer, sizeof(timer), Tr("Tắt sau %d phút", "Off in %d min"),
                  static_cast<int>((remaining + 59999) / 60000));
     else
-        snprintf(timer, sizeof(timer), "Kể trong %d phút", teller_.minutes());
+        snprintf(timer, sizeof(timer), Tr("Kể trong %d phút", "Play for %d min"),
+                 teller_.minutes());
     SetText(timer_label_, shown_timer_, timer);
 }
 

@@ -58,6 +58,19 @@ std::string VietnameseDate(const std::tm& time) {
     return text;
 }
 
+std::string EnglishDate(const std::tm& time) {
+    static const char* const kDays[] = {"Sunday",   "Monday", "Tuesday", "Wednesday",
+                                        "Thursday", "Friday", "Saturday"};
+    static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    const int day = time.tm_wday >= 0 && time.tm_wday < 7 ? time.tm_wday : 0;
+    const int month = time.tm_mon >= 0 && time.tm_mon < 12 ? time.tm_mon : 0;
+    char text[48];
+    std::snprintf(text, sizeof(text), "%s, %d %s %d", kDays[day], time.tm_mday, kMonths[month],
+                  time.tm_year + 1900);
+    return text;
+}
+
 bool ClockIsSet(const std::tm& time) { return time.tm_year + 1900 >= 2024; }
 
 // ---- Draw ----

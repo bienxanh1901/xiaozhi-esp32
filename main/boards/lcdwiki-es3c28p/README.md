@@ -184,7 +184,7 @@ Until then the Clock has no time.
   sum shows the answer so far; dividing by 0 shows a message. The rules are in
   `main/apps/calculator.*` with a host test. A wake word opens the chatbot.
 - **Clock**: three pages, picked with the icons in the top bar.
-  - *Timer*: the time and the date in Vietnamese, from the clock the server
+  - *Timer*: the time and the date, from the clock the server
     sets when the chatbot connects ("Chưa có giờ" until then), and a countdown
     timer with 1, 3, 5 and 10 minute buttons, start/pause and reset. At the end
     00:00 blinks and a chime plays a few times. A wake word opens the chatbot;
@@ -221,6 +221,12 @@ Until then the Clock has no time.
   - *Screen brightness*: 10-100%, following the finger and saved when it
     lifts (NVS `display`/`brightness`, which the chatbot's
     `self.screen.set_brightness` also uses; 100% until first set).
+  - *Language*: Vietnamese (the default) or English, for the apps, the
+    chatbot's status texts and its voice prompts. Two taps, then it restarts
+    (NVS `display`/`english`). The words' meanings in the English app and the
+    stories stay Vietnamese. The chatbot asks the server for the same language,
+    but what it speaks is up to the server. New texts in `main/apps` go through
+    `Tr("Vietnamese", "English")` (`main/apps/language.h`).
   - *Sleep when unused*: off, 1, 2, 5 or 10 minutes (NVS `power`/`sleep_min`,
     2 by default).
   - *Deep sleep*: off, or after 5, 15, 30 or 60 minutes asleep (NVS

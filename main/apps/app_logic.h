@@ -37,6 +37,8 @@ private:
 std::string FormatMinSec(int64_t ms);
 // "Thứ sáu, 20/11/2026".
 std::string VietnameseDate(const std::tm& time);
+// "Friday, 20 Nov 2026".
+std::string EnglishDate(const std::tm& time);
 // True once the clock has been set (from the server), not still near 1970.
 bool ClockIsSet(const std::tm& time);
 

@@ -13,6 +13,7 @@
 #include "assets/lang_config.h"
 #include "backlight.h"
 #include "board.h"
+#include "language.h"
 #include "material_symbols.h"
 #include "ui_helpers.h"
 
@@ -66,7 +67,7 @@ SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
       on_play_time_changed_(std::move(on_play_time_changed)) {
     screen_ = MakeScreen();
     lv_obj_t* bar = MakeTopBar(screen_, MATERIAL_SYMBOLS_HOME, [this]() { on_exit_(); });
-    lv_obj_align(MakeText(bar, "Cài đặt"), LV_ALIGN_LEFT_MID, kTopBarTitleLeft, 0);
+    lv_obj_align(MakeText(bar, Tr("Cài đặt", "Settings")), LV_ALIGN_LEFT_MID, kTopBarTitleLeft, 0);
 
     // The settings in a column that scrolls under the top bar.
     lv_obj_t* list = lv_obj_create(screen_);
@@ -83,7 +84,7 @@ SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
 
     // Volume: drag the slider, or step with the buttons. While dragging only
     // the number follows (each set is saved to flash); one beep at the end.
-    lv_obj_t* card = MakeCard(list, "Âm lượng", 92, &volume_value_);
+    lv_obj_t* card = MakeCard(list, Tr("Âm lượng", "Volume"), 92, &volume_value_);
     volume_slider_ = MakeSlider(
         card, 0, 100,
         [this](int step) {
@@ -97,7 +98,8 @@ SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
         });
 
     // Brightness: follows the finger, saved when it lifts.
-    brightness_card_ = MakeCard(list, "Độ sáng màn hình", 92, &brightness_value_);
+    brightness_card_ =
+        MakeCard(list, Tr("Độ sáng màn hình", "Screen brightness"), 92, &brightness_value_);
     brightness_slider_ = MakeSlider(
         brightness_card_, kMinBrightness, 100,
         [this](int step) {
@@ -107,21 +109,31 @@ SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
         [this](int value) { SetBrightness(value, false); },
         [this](int value) { SetBrightness(value, true); });
 
+    // Named in both languages, to be found by who reads only one.
+    BuildRestartCard(
+        list, language_, "Ngôn ngữ / Language", "Tiếng Việt", "English",
+        [this]() { return !hooks_.english    ? -1
+                          : hooks_.english() ? 1
+                                             : 0; },
+        [this](int i) { hooks_.set_english(i == 1); });
+
     // Sleeping by itself after a while with nothing going on.
-    sleep_card_ = MakeMinutesCard(list, "Tự ngủ khi không dùng", kSleepMinutes, kSleepChoices,
-                                  sleep_buttons_, [this](int minutes) {
-                                      if (hooks_.set_auto_sleep_minutes)
-                                          hooks_.set_auto_sleep_minutes(minutes);
-                                  });
+    sleep_card_ =
+        MakeMinutesCard(list, Tr("Tự ngủ khi không dùng", "Sleep when not used"), kSleepMinutes,
+                        kSleepChoices, sleep_buttons_, [this](int minutes) {
+                            if (hooks_.set_auto_sleep_minutes)
+                                hooks_.set_auto_sleep_minutes(minutes);
+                        });
     // Asleep for long: a deep sleep, which saves the battery.
-    deep_card_ = MakeMinutesCard(list, "Ngủ sâu (tiết kiệm pin) sau", kDeepMinutes, kDeepChoices,
-                                 deep_buttons_, [this](int minutes) {
+    deep_card_ = MakeMinutesCard(list, Tr("Ngủ sâu (tiết kiệm pin) sau", "Deep sleep after"),
+                                 kDeepMinutes, kDeepChoices, deep_buttons_, [this](int minutes) {
                                      if (hooks_.set_deep_sleep_minutes)
                                          hooks_.set_deep_sleep_minutes(minutes);
                                  });
 
     // The screen during stories.
-    story_card_ = MakeCard(list, "Tắt màn hình\nkhi kể chuyện", 64);
+    story_card_ =
+        MakeCard(list, Tr("Tắt màn hình\nkhi kể chuyện", "Screen off\nduring stories"), 76);
     story_switch_ = lv_switch_create(story_card_);
     lv_obj_set_size(story_switch_, 64, 34);
     lv_obj_align(story_switch_, LV_ALIGN_RIGHT_MID, -14, 0);
@@ -134,7 +146,13 @@ SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
             hooks_.set_story_screen_off(lv_obj_has_state(story_switch_, LV_STATE_CHECKED));
     });
 
-    BuildTurnCard(list);
+    BuildRestartCard(
+        list, turn_, Tr("Hướng màn hình", "Screen direction"), Tr("Ngang", "Landscape"),
+        Tr("Dọc", "Portrait"),
+        [this]() { return !hooks_.portrait    ? -1
+                          : hooks_.portrait() ? 1
+                                              : 0; },
+        [this](int i) { hooks_.set_portrait(i == 1); });
     BuildPlayCard(list);
 
     // Sleep now and WiFi setup. Sleep shows only while charging; hidden, it
@@ -146,15 +164,16 @@ SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
     lv_obj_set_flex_flow(actions_card_, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(actions_card_, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
-    sleep_now_button_ = MakeTextButton(actions_card_, "Ngủ ngay", 136, 52, [this]() {
-        if (hooks_.sleep_now)
-            hooks_.sleep_now();
-    });
+    sleep_now_button_ =
+        MakeTextButton(actions_card_, Tr("Ngủ ngay", "Sleep now"), 136, 52, [this]() {
+            if (hooks_.sleep_now)
+                hooks_.sleep_now();
+        });
     // Two taps, so a child does not restart it into WiFi setup by accident.
-    wifi_button_ = MakeTextButton(actions_card_, "Cài WiFi", 136, 52, [this]() {
+    wifi_button_ = MakeTextButton(actions_card_, Tr("Cài WiFi", "WiFi setup"), 136, 52, [this]() {
         if (!wifi_armed_) {
             wifi_armed_ = true;
-            lv_label_set_text(wifi_label_, "Chạm lần nữa");
+            lv_label_set_text(wifi_label_, Tr("Chạm lần nữa", "Tap again"));
             lv_obj_add_state(wifi_button_, LV_STATE_CHECKED);
             return;
         }
@@ -173,9 +192,15 @@ SettingsApp::SettingsApp(std::function<void()> on_exit, PlayTime* play_time,
     UpdateVisibility();
 }
 
-void SettingsApp::BuildTurnCard(lv_obj_t* list) {
-    turn_card_ = MakeCard(list, "Hướng màn hình", 96);
-    lv_obj_t* row = lv_obj_create(turn_card_);
+void SettingsApp::BuildRestartCard(lv_obj_t* list, RestartChoice& choice, const char* title,
+                                   const char* first, const char* second,
+                                   std::function<int()> current, std::function<void(int)> pick) {
+    choice.names[0] = first;
+    choice.names[1] = second;
+    choice.current = std::move(current);
+    choice.pick = std::move(pick);
+    choice.card = MakeCard(list, title, 96);
+    lv_obj_t* row = lv_obj_create(choice.card);
     PlainBox(row);
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
     lv_obj_set_size(row, lv_pct(100), 44);
@@ -185,37 +210,38 @@ void SettingsApp::BuildTurnCard(lv_obj_t* list) {
                           LV_FLEX_ALIGN_CENTER);
     for (int i = 0; i < 2; ++i) {
         // Two taps, as for WiFi: it restarts.
-        turn_buttons_[i] = MakeTextButton(row, "", 136, 42, [this, i]() {
-            if (!hooks_.portrait || hooks_.portrait() == (i == 1)) {
-                turn_armed_ = false;
-                ShowTurn();
-            } else if (!turn_armed_) {
-                turn_armed_ = true;
-                lv_label_set_text(lv_obj_get_child(turn_buttons_[i], 0), "Chạm lần nữa");
+        choice.buttons[i] = MakeTextButton(row, "", 136, 42, [&choice, i]() {
+            const int now = choice.current();
+            if (now < 0 || now == i) {
+                ShowRestartChoice(choice);
+            } else if (!choice.armed) {
+                choice.armed = true;
+                lv_label_set_text(lv_obj_get_child(choice.buttons[i], 0),
+                                  Tr("Chạm lần nữa", "Tap again"));
             } else {
-                turn_armed_ = false;
-                hooks_.set_portrait(i == 1);
+                choice.armed = false;
+                choice.pick(i);
             }
         });
     }
-    ShowTurn();
+    ShowRestartChoice(choice);
 }
 
-void SettingsApp::ShowTurn() {
-    static const char* const kNames[] = {"Ngang", "Dọc"};
-    const int current = !hooks_.portrait ? -1 : hooks_.portrait() ? 1 : 0;
+void SettingsApp::ShowRestartChoice(RestartChoice& choice) {
+    choice.armed = false;
+    const int current = choice.current();
     for (int i = 0; i < 2; ++i) {
-        lv_label_set_text(lv_obj_get_child(turn_buttons_[i], 0), kNames[i]);
+        lv_label_set_text(lv_obj_get_child(choice.buttons[i], 0), choice.names[i]);
         if (i == current)
-            lv_obj_add_state(turn_buttons_[i], LV_STATE_CHECKED);
+            lv_obj_add_state(choice.buttons[i], LV_STATE_CHECKED);
         else
-            lv_obj_remove_state(turn_buttons_[i], LV_STATE_CHECKED);
+            lv_obj_remove_state(choice.buttons[i], LV_STATE_CHECKED);
     }
 }
 
 void SettingsApp::BuildPlayCard(lv_obj_t* list) {
     // Minutes a day in the apps for play, and fifteen more for today.
-    lv_obj_t* card = MakeCard(list, "Giờ chơi Games, Draw, Piano", 140);
+    lv_obj_t* card = MakeCard(list, Tr("Giờ chơi mỗi ngày", "Daily play time"), 140);
     lv_obj_t* row = lv_obj_create(card);
     PlainBox(row);
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
@@ -228,9 +254,9 @@ void SettingsApp::BuildPlayCard(lv_obj_t* list) {
         const int minutes = PlayTime::kChoices[i];
         char text[12];
         if (minutes == 0)
-            snprintf(text, sizeof(text), "Tắt");
+            snprintf(text, sizeof(text), Tr("Tắt", "Off"));
         else
-            snprintf(text, sizeof(text), "%d ph", minutes);
+            snprintf(text, sizeof(text), Tr("%d ph", "%dm"), minutes);
         play_buttons_[i] = MakeTextButton(row, text, 52, 42, [this, minutes]() {
             play_time_->SetLimit(minutes);
             on_play_time_changed_();
@@ -240,7 +266,7 @@ void SettingsApp::BuildPlayCard(lv_obj_t* list) {
     play_left_label_ = MakeText(card, "", kMutedText);
     lv_obj_align(play_left_label_, LV_ALIGN_BOTTOM_LEFT, 14, -20);
     char extra[24];
-    snprintf(extra, sizeof(extra), "+%d ph", PlayTime::kExtraMinutes);
+    snprintf(extra, sizeof(extra), Tr("+%d ph", "+%d min"), PlayTime::kExtraMinutes);
     play_extra_button_ = MakeTextButton(card, extra, 84, 42, [this]() {
         play_time_->AddExtra();
         on_play_time_changed_();
@@ -262,11 +288,12 @@ void SettingsApp::ShowPlayTime() {
         return;
     shown_left_minutes_ = left;
     if (left < 0) {
-        lv_label_set_text_fmt(play_left_label_, "Đã chơi %d phút", play_time_->used_seconds() / 60);
+        lv_label_set_text_fmt(play_left_label_, Tr("Đã chơi %d phút", "Played %d min"),
+                              play_time_->used_seconds() / 60);
     } else if (left == 0) {
-        lv_label_set_text(play_left_label_, "Hết giờ hôm nay");
+        lv_label_set_text(play_left_label_, Tr("Hết giờ hôm nay", "No time left today"));
     } else {
-        lv_label_set_text_fmt(play_left_label_, "Còn %d phút", left);
+        lv_label_set_text_fmt(play_left_label_, Tr("Còn %d phút", "%d min left"), left);
     }
     if (play_time_->limited())
         lv_obj_remove_flag(play_extra_button_, LV_OBJ_FLAG_HIDDEN);
@@ -289,7 +316,7 @@ void SettingsApp::BuildLock() {
 
     lv_obj_t* lock_icon = MakeIconLabel(lock_, MATERIAL_SYMBOLS_LOCK, kMutedText);
     lv_obj_align(lock_icon, LV_ALIGN_TOP_LEFT, 8, 6);
-    lv_obj_t* title = MakeText(lock_, "Phụ huynh", kMutedText);
+    lv_obj_t* title = MakeText(lock_, Tr("Phụ huynh", "Parents"), kMutedText);
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 8, 42);
     question_label_ = MakeText(lock_, "");
     lv_obj_set_width(question_label_, left_w);
@@ -308,11 +335,11 @@ void SettingsApp::BuildLock() {
     lv_obj_align(hint_label_, LV_ALIGN_TOP_LEFT, 8, 148);
 
     static const char* const kKeys[] = {"1", "2", "3", "4",   "5", "6",
-                                        "7", "8", "9", "Xoá", "0", "OK"};
+                                        "7", "8", "9", "del", "0", "OK"};
     for (int i = 0; i < 12; ++i) {
         const char* key = kKeys[i];
-        lv_obj_t* button =
-            MakeTextButton(lock_, key, kKeyW, kKeyH, [this, key]() { KeyPressed(key); });
+        lv_obj_t* button = MakeTextButton(lock_, i == 9 ? Tr("Xoá", "Del") : key, kKeyW, kKeyH,
+                                          [this, key]() { KeyPressed(key); });
         lv_obj_set_pos(button, LV_HOR_RES - 8 - kPadW + (i % 3) * (kKeyW + kGap),
                        4 + (i / 3) * (kKeyH + kGap));
         if (i == 11)
@@ -331,7 +358,7 @@ void SettingsApp::NewPuzzle() {
 }
 
 void SettingsApp::KeyPressed(const char* key) {
-    if (strcmp(key, "Xoá") == 0) {
+    if (strcmp(key, "del") == 0) {
         if (!answer_.empty())
             answer_.pop_back();
     } else if (strcmp(key, "OK") == 0) {
@@ -346,7 +373,7 @@ void SettingsApp::KeyPressed(const char* key) {
         } else {
             answer_.clear();
         }
-        lv_label_set_text(hint_label_, "Chưa đúng");
+        lv_label_set_text(hint_label_, Tr("Chưa đúng", "Not right"));
     } else if (answer_.size() < 4) {
         answer_ += key;
     }
@@ -383,9 +410,9 @@ lv_obj_t* SettingsApp::MakeMinutesCard(lv_obj_t* list, const char* title, const 
         const int value = minutes[i];
         char text[12];
         if (value == 0)
-            snprintf(text, sizeof(text), "Tắt");
+            snprintf(text, sizeof(text), Tr("Tắt", "Off"));
         else
-            snprintf(text, sizeof(text), "%d ph", value);
+            snprintf(text, sizeof(text), Tr("%d ph", "%dm"), value);
         buttons[i] = MakeTextButton(row, text, 52, 42, [this, value, on_pick]() {
             on_pick(value);
             ShowSleepChoice();
@@ -441,7 +468,8 @@ lv_obj_t* SettingsApp::MakeSlider(lv_obj_t* card, int min, int max,
 
 void SettingsApp::SetHooks(SettingsHooks hooks) {
     hooks_ = std::move(hooks);
-    ShowTurn();
+    ShowRestartChoice(turn_);
+    ShowRestartChoice(language_);
     UpdateVisibility();
     Refresh();
 }
@@ -462,7 +490,8 @@ void SettingsApp::UpdateVisibility() {
     show(sleep_card_, hooks_.auto_sleep_minutes && hooks_.set_auto_sleep_minutes);
     show(deep_card_, hooks_.deep_sleep_minutes && hooks_.set_deep_sleep_minutes);
     show(story_card_, hooks_.story_screen_off && hooks_.set_story_screen_off);
-    show(turn_card_, hooks_.portrait && hooks_.set_portrait);
+    show(turn_.card, hooks_.portrait && hooks_.set_portrait);
+    show(language_.card, hooks_.english && hooks_.set_english);
     show(sleep_now_button_, hooks_.sleep_now && charging_);
     show(wifi_button_, static_cast<bool>(hooks_.wifi_setup));
     show(actions_card_, (hooks_.sleep_now && charging_) || hooks_.wifi_setup);
@@ -538,10 +567,10 @@ void SettingsApp::Refresh() {
     const esp_app_desc_t* app = esp_app_get_description();
     char info[96];
     if (board.GetBatteryLevel(level, charging, discharging)) {
-        snprintf(info, sizeof(info), "Pin %d%%%s - phiên bản %s", level,
-                 charging ? ", đang sạc" : "", app->version);
+        snprintf(info, sizeof(info), Tr("Pin %d%%%s - phiên bản %s", "Battery %d%%%s - version %s"),
+                 level, charging ? Tr(", đang sạc", ", charging") : "", app->version);
     } else {
-        snprintf(info, sizeof(info), "Phiên bản %s", app->version);
+        snprintf(info, sizeof(info), Tr("Phiên bản %s", "Version %s"), app->version);
     }
     if (shown_ != info) {
         shown_ = info;
@@ -551,10 +580,10 @@ void SettingsApp::Refresh() {
 
 void SettingsApp::OnHide() {
     wifi_armed_ = false;
-    lv_label_set_text(wifi_label_, "Cài WiFi");
+    lv_label_set_text(wifi_label_, Tr("Cài WiFi", "WiFi setup"));
     lv_obj_remove_state(wifi_button_, LV_STATE_CHECKED);
-    turn_armed_ = false;
-    ShowTurn();
+    ShowRestartChoice(turn_);
+    ShowRestartChoice(language_);
 }
 
 }  // namespace apps

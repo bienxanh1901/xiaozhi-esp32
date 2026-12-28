@@ -3,6 +3,7 @@
 #include <string>
 #include <utility>
 
+#include "language.h"
 #include "material_symbols.h"
 #include "ui_helpers.h"
 
@@ -57,7 +58,7 @@ CalculatorApp::CalculatorApp(std::function<void()> on_exit) : on_exit_(std::move
     lv_obj_set_ext_click_area(home, kMargin);
     lv_obj_align(home, LV_ALIGN_TOP_LEFT, kMargin, 2);
     lv_obj_t* title = lv_label_create(screen_);
-    lv_label_set_text(title, "Calculator");
+    lv_label_set_text(title, Tr("Máy tính", "Calculator"));
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 80, 12);
 
     // The display: the answer so far above, the sum (or answer) below.

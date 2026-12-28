@@ -25,7 +25,8 @@ struct Word {
 };
 
 struct Topic {
-    const char* name;  // Vietnamese, shown on the menu
+    const char* name;  // Vietnamese; saved progress goes by it
+    const char* english;
     const char* icon;  // Material Symbols glyph for the menu tile
     uint32_t color;    // Menu tile and card color
     Picture picture;

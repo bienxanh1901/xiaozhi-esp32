@@ -74,6 +74,9 @@ void TestText() {
     Check(apps::RingsIn(5) == "Reo sau 5 phút", "minutes");
     Check(apps::RingsIn(120) == "Reo sau 2 giờ", "whole hours");
     Check(apps::RingsIn(9 * 60 + 30) == "Reo sau 9 giờ 30 phút", "hours and minutes");
+    Check(apps::RingsIn(5, true) == "Rings in 5 min", "minutes in English");
+    Check(apps::RingsIn(120, true) == "Rings in 2 h", "whole hours in English");
+    Check(apps::RingsIn(9 * 60 + 30, true) == "Rings in 9 h 30 min", "both in English");
 }
 
 }  // namespace

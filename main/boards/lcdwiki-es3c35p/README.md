@@ -9,7 +9,7 @@
 本板与 ES3C28P 共用 `main/boards/lcdwiki-common/`（启动器、应用、SD 卡、电池电量、
 休眠），功能说明见 [`lcdwiki-es3c28p/README.md`](../lcdwiki-es3c28p/README.md)。不同之处：
 
-- 屏幕默认横屏 480×320，可在 Settings 的“Hướng màn hình”中改为竖屏 320×480
+- 屏幕默认横屏 480×320，可在 Settings 的“Hướng màn hình / Screen direction”中改为竖屏 320×480
   （点两次，设备重启后生效；保存在 NVS `display` / `portrait`）。
 - 面板本身是竖屏且不能交换 XY：竖屏直接显示，横屏由 `LandscapePanel` 在内存中
   逐条旋转 90° 后发送（每条 20 行，额外占用约 19KB 内部 RAM）。

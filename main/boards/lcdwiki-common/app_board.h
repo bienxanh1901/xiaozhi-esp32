@@ -22,6 +22,7 @@
 #include <sdmmc_cmd.h>
 
 #include "application.h"
+#include "apps/language.h"
 #include "apps/launcher.h"
 #include "battery_gauge.h"
 #include "button.h"
@@ -675,6 +676,14 @@ private:
                 static_cast<NightLightLed*>(GetLed())->SetNightLight(on, rgb);
             });
         };
+#if CONFIG_SWITCH_TO_ENGLISH
+        hooks.english = []() { return apps::InEnglish(); };
+        hooks.set_english = [](bool english) {
+            Settings("display", true).SetInt("english", english ? 1 : 0);
+            // Every screen is built with its texts: start again.
+            Application::GetInstance().Schedule([]() { Application::GetInstance().Reboot(); });
+        };
+#endif
         AddSettingsHooks(hooks);
         launcher_->SetSettingsHooks(std::move(hooks));
         lv_obj_delete(boot_cover_);
@@ -753,7 +762,14 @@ protected:
     }
 
 public:
-    LcdwikiAppBoard() : boot_button_(BOOT_BUTTON_GPIO) {}
+    LcdwikiAppBoard() : boot_button_(BOOT_BUTTON_GPIO) {
+#if CONFIG_SWITCH_TO_ENGLISH
+        // First of all: the display shows texts as it is made.
+        if (Settings("display").GetInt("english", 0) != 0)
+            Lang::UseEnglish();
+        ESP_LOGI(TAG, "Language %s", Lang::CODE);
+#endif
+    }
 
     virtual Led* GetLed() override {
         static NightLightLed led(BUILTIN_LED_GPIO);

@@ -67,6 +67,7 @@ static void TestFormat() {
     time.tm_mday = 20;
     time.tm_wday = 5;
     CHECK_EQ(VietnameseDate(time), "Thứ sáu, 20/11/2026");
+    CHECK_EQ(EnglishDate(time), "Friday, 20 Nov 2026");
     time.tm_wday = 0;
     CHECK_EQ(VietnameseDate(time), "Chủ nhật, 20/11/2026");
     CHECK(ClockIsSet(time));
