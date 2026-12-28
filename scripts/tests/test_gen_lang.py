@@ -36,15 +36,13 @@ class GenLangTest(unittest.TestCase):
 
     def test_switch_to_english(self):
         header = self.generate("--switch-english")
-        self.assertIn('inline const char* CODE = "vi-VN";', header)
+        # Only the texts change, not the language told to the server.
+        self.assertIn('constexpr const char* CODE = "vi-VN";', header)
         self.assertIn(r'inline const char* HINT = "Nói \"%s\"";', header)
         switch = header[header.index("inline void UseEnglish()"):]
-        self.assertIn('CODE = "en-US";', switch)
         self.assertIn(r'Strings::HINT = "Say \"%s\"";', switch)
-        self.assertIn("Sounds::OGG_WELCOME = std::string_view(ogg_en_us_welcome_start", switch)
-        # A prompt shared by all the languages does not change.
-        self.assertIn("static const std::string_view OGG_POPUP", header)
-        self.assertNotIn("OGG_POPUP", switch)
+        self.assertNotIn("CODE", switch)
+        self.assertNotIn("OGG_", switch)
 
 
 if __name__ == "__main__":

@@ -1098,17 +1098,9 @@ if(NOT LANG_DIR STREQUAL "en-US")
     endforeach()
 endif()
 
-# The English prompts beside the others, under their own names: an embedded
-# file's symbol comes from its name alone.
 set(LANG_SWITCH_ARGS "")
 if(CONFIG_SWITCH_TO_ENGLISH)
     set(LANG_SWITCH_ARGS --switch-english)
-    foreach(EN_SOUND ${EN_US_SOUNDS})
-        get_filename_component(FILENAME ${EN_SOUND} NAME)
-        set(EN_COPY "${CMAKE_CURRENT_BINARY_DIR}/english_prompts/en_us_${FILENAME}")
-        configure_file(${EN_SOUND} ${EN_COPY} COPYONLY)
-        list(APPEND LANG_SOUNDS ${EN_COPY})
-    endforeach()
 endif()
 
 file(GLOB COMMON_SOUNDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/common/*.ogg)

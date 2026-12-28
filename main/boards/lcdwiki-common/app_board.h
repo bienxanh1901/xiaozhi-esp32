@@ -765,9 +765,12 @@ public:
     LcdwikiAppBoard() : boot_button_(BOOT_BUTTON_GPIO) {
 #if CONFIG_SWITCH_TO_ENGLISH
         // First of all: the display shows texts as it is made.
-        if (Settings("display").GetInt("english", 0) != 0)
+        // Only what is shown: the chatbot keeps its language.
+        if (Settings("display").GetInt("english", 0) != 0) {
             Lang::UseEnglish();
-        ESP_LOGI(TAG, "Language %s", Lang::CODE);
+            apps::in_english = true;
+        }
+        ESP_LOGI(TAG, "Screen in %s", apps::InEnglish() ? "English" : "Vietnamese");
 #endif
     }
 

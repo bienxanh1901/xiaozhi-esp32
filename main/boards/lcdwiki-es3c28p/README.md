@@ -221,11 +221,11 @@ Until then the Clock has no time.
   - *Screen brightness*: 10-100%, following the finger and saved when it
     lifts (NVS `display`/`brightness`, which the chatbot's
     `self.screen.set_brightness` also uses; 100% until first set).
-  - *Language*: Vietnamese (the default) or English, for the apps, the
-    chatbot's status texts and its voice prompts. Two taps, then it restarts
-    (NVS `display`/`english`). The words' meanings in the English app and the
-    stories stay Vietnamese. The chatbot asks the server for the same language,
-    but what it speaks is up to the server. New texts in `main/apps` go through
+  - *Language*: Vietnamese (the default) or English, for what the
+    screen shows, the chatbot's status line included. Two taps, then it
+    restarts (NVS `display`/`english`). The chatbot itself does not change: its
+    voice prompts and the language told to the server stay Vietnamese, as do
+    the words' meanings in the English app and the stories. New texts in `main/apps` go through
     `Tr("Vietnamese", "English")` (`main/apps/language.h`).
   - *Sleep when unused*: off, 1, 2, 5 or 10 minutes (NVS `power`/`sleep_min`,
     2 by default).

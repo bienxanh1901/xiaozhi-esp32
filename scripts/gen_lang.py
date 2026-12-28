@@ -53,23 +53,13 @@ def get_sound_files(directory):
 def escape(value):
     return value.replace('"', '\\"')
 
-def generate_switch(base_strings, base_sounds):
-    """Lang::UseEnglish(): points every text and prompt at its en-US one."""
-    lines = ['    CODE = "en-US";']
-    for key, value in sorted(base_strings.items()):
-        lines.append(f'    Strings::{key.upper()} = "{escape(value)}";')
-    externs = []
-    for file in sorted(base_sounds):
-        name = os.path.splitext(file)[0]
-        for end in ('start', 'end'):
-            externs.append(f'    extern const char ogg_en_us_{name}_{end}[] '
-                           f'asm("_binary_en_us_{name}_ogg_{end}");')
-        lines.append(f'    Sounds::OGG_{name.upper()} = std::string_view(ogg_en_us_{name}_start, '
-                     f'static_cast<size_t>(ogg_en_us_{name}_end - ogg_en_us_{name}_start));')
-    body = "\n".join('    ' + line for line in lines)
-    return ("\n".join(externs) + "\n\n"
-            "    // Call before anything is shown or played: the texts are plain pointers.\n"
-            "    inline void UseEnglish() {\n" + body + "\n    }\n")
+def generate_switch(base_strings):
+    """Lang::UseEnglish(): points every text at its en-US one."""
+    lines = [f'        Strings::{key.upper()} = "{escape(value)}";'
+             for key, value in sorted(base_strings.items())]
+    return ("    // Call before anything is shown: the texts are plain pointers. CODE and the\n"
+            "    // sounds stay: the server and the voice prompts keep the default language.\n"
+            "    inline void UseEnglish() {\n" + "\n".join(lines) + "\n    }\n")
 
 def generate_header(lang_code, output_path, switch_english=False):
     # 从输出路径推导项目结构
@@ -183,14 +173,7 @@ def generate_header(lang_code, output_path, switch_english=False):
         static_cast<size_t>(ogg_{base_name}_end - ogg_{base_name}_start)
         }};''')
 
-    # Prompts with an en-US version can change; the common ones stay.
-    switch = ''
-    if switch_english:
-        switch = generate_switch(base_strings, base_sounds)
-        changing = {f'OGG_{os.path.splitext(f)[0].upper()} {{' for f in base_sounds}
-        sounds = [s.replace('static const std::string_view', 'inline std::string_view')
-                  if any(f'std::string_view {name}' in s for name in changing) else s
-                  for s in sounds]
+    switch = generate_switch(base_strings) if switch_english else ''
 
     # 填充模板
     content = HEADER_TEMPLATE.format(
@@ -200,8 +183,6 @@ def generate_header(lang_code, output_path, switch_english=False):
         sounds="\n".join(sorted(sounds)),
         switch=switch
     )
-    if switch_english:
-        content = content.replace('constexpr const char* CODE', 'inline const char* CODE')
 
     # 写入文件
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
